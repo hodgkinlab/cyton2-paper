@@ -1,8 +1,8 @@
 # Information
 Click [this](https://doi.org/10.3389/fbinf.2021.723337) to get the paper, "Cyton2: A Model of Immune Cell Population Dynamics That Includes Familial Instructional Inheritance".
-- Python v3.8.6
-- Ubuntu 20.04.2 LTS - 2x Intel(R) Xeon(R) Silver 4116 CPU @ 2.10GHz (12 Cores)
-- List of third party libraries is in "code/requirements.txt"  
+- Python ~~v3.8.6~~ v3.14.9
+- ~~Ubuntu 20.04.2 LTS - 2x Intel(R) Xeon(R) Silver 4116 CPU @ 2.10GHz (12 Cores)~~ MacOS M5 Max Tahoe 26.7.1
+- List of third party libraries is in "code/requirements.txt"
 Run `pip install -r requirements.txt` (or equivalent command for conda) to install required version of the libraries
 - All figures used in cyton2 paper are pre-generated in respective output folders e.g. FigX-name. Note that by default the codes will save the outputs in corresponding "out" folder and will replace any existing files.
 
@@ -37,7 +37,7 @@ Data names:
 - t_misc/20140211 (T-exp1)
 - t_misc/20140325 (T-exp2)
 
-Correspond to Figure 2, 3 and 4 in the paper. 
+Correspond to Figure 2, 3 and 4 in the paper.
 - Fig2-1-clones: Clonal collapse + family trees
 - Fig2-2-raw: Cascade plot
 - Fig2-3-corr: Correlation pair-plot
