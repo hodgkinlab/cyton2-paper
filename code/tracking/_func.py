@@ -1,5 +1,5 @@
 """
-Last edit: 16-May-2021
+Last edit: 22-October-2026
 
 Functions to process the filming data.
 Extra plot tools
@@ -182,14 +182,13 @@ def filter_data(df_exp, exps):
 def save_dataframes(exps, df_exp, df_CC, df_F):
 	for exp in exps:
 		file_name = exp.replace('/','-')
-		with pd.ExcelWriter(f'./data/_processed/_parse/{file_name}.xlsx', engine='xlsxwriter', options=options, mode='w') as writer:
+		with pd.ExcelWriter(f'./data/_processed/_parse/{file_name}.xlsx', engine='xlsxwriter', engine_kwargs={'options': options}, mode='w') as writer:
 			df_exp[exp].to_excel(writer, sheet_name='raw', index=False)
 
 			conds = np.unique(df_exp[exp]['stim'])
 			for cond in conds:
 				df_F[exp][cond].to_excel(writer, sheet_name=f'Filtered_{cond}', index=False)
 				df_CC[exp][cond].to_excel(writer, sheet_name=f'Filtered_CC_{cond}', index=False)
-			writer.save()
 
 def save_cc_times(exps, df_F):
 	for exp in exps:
