@@ -1,12 +1,12 @@
 """
-Last edit: 16-May-2021
+Last edit: 26-October-2026
 
 Cyton2 Agent-based simulation
 The simulation rules:
 	1. Times to first div, to die, to destiny and sub div time are randomly drawn from LOG-NORMAL distribution, respectively (+inherit)
 	2. The sub div times (per gen) are also randomly drawn from a LOG-NORMAL distribution, but cells of the same gen share the div time
 Main purpose of the simulation is to validate censorship property we observed in the microscope data
-[Output] Fig3 in the main article; 
+[Output] Fig3 in the main article;
 	+ B-exp2, T-exp1 and T-exp2 (not included in the article)
 """
 import sys, os, time, datetime, copy, itertools
@@ -17,25 +17,23 @@ import pandas as pd
 import seaborn as sns
 import matplotlib as mpl; mpl.use('pdf')
 import matplotlib.pyplot as plt
-from matplotlib.ticker import MaxNLocator
-import scipy as sp
 import scipy.stats as sps
 import multiprocessing as mp
-mpmath.dps = 100000000
+mpmath.mp.dps = 100_000_000
 rng = np.random.RandomState(seed=63699138)
 
 # Check library versions
 try:
-	assert(sns.__version__=='0.10.1')
+	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
 	print("[VersionError] Please check if the following version of seaborn library is installed:")
-	print("seaborn==0.10.1")
+	print("seaborn==0.13.2")
 	sys.exit()
 
 # GLOBAL PLOT SETTINGS
 rc = {
 	'figure.figsize': (8, 6),
-	'font.size': 16, 
+	'font.size': 16,
 	'axes.titlesize': 16, 'axes.labelsize': 16,
 	'xtick.labelsize': 16, 'ytick.labelsize': 16,
 	'legend.fontsize': 16, 'legend.title_fontsize': None,
@@ -135,9 +133,9 @@ def stat_tree_times(tree):
 		'fate': [tree.fate]
 	}
 
-	if tree.left is None: 
+	if tree.left is None:
 		return stat
-	else: 
+	else:
 		return _merge_dicts(a=stat, b=_merge_dicts(a=stat_tree_times(tree.left), b=stat_tree_times(tree.right), complete=True), complete=True)
 
 def stat_tree_counts(tree, times, gDeath):
@@ -154,9 +152,9 @@ def stat_tree_counts(tree, times, gDeath):
 			else:
 				Z.append(0)
 	Z = np.array(Z)
-	if tree.left is None: 
+	if tree.left is None:
 		return Z
-	else: 
+	else:
 		return Z + stat_tree_counts(tree.left, times, gDeath) + stat_tree_counts(tree.right, times, gDeath)
 
 def stat_tree_counts_destiny(tree, times, gDeath):
@@ -220,10 +218,10 @@ def run_simulation(inputs):
 		xy = np.array([x, y]).T
 		# n, _ = np.shape(xy)
 		# sample_r = np.corrcoef(xy[:,0], xy[:,1])
-		
+
 		## Pick random samples of clones to avoid numerical issue with BF calculation
 		total_n, _ = np.shape(xy)
-		idx = rng.randint(total_n, size=10000)
+		idx = rng.randint(total_n, size=10_000)
 		xy = xy[idx,:]
 		n, _ = np.shape(xy)
 		sample_r = np.corrcoef(xy[:,0], xy[:,1])
@@ -237,41 +235,26 @@ def run_simulation(inputs):
 		## Exact solution Jeffreys (numerical integration) Theory of Probability (1961), pp. 291 Eq.(9):
 		## Or nicely presented in Wagenmakers et al. 2016 Appendix
 		# f_int = lambda rho: ((1. - rho ** 2.) ** ((n - 1.) / 2.)) / ((1. - rho * sample_r[0, 1]) ** (n - 3./2.)) # for large n, scipy quad becomes unstable
-		# bf10 = 0.5 * sp.integrate.quad(f_int, -1, 1)[0]  
+		# bf10 = 0.5 * sp.integrate.quad(f_int, -1, 1)[0]
 		f_int = lambda rho: mpmath.power(1. - rho**2., (n - 1.) / 2.) / mpmath.power(1. - rho * sample_r[0, 1], n - 3./2.) # higher precision
 		bf10 = float(0.5 * mpmath.quad(f_int, [-1., 1.], error=False))
 
-		if bf10 > 1:  # BF10: Favours the alternative hypothesis (rho != 0)
-			if bf10 == 1.:
-				string = r"BF$_{10}$" + f" = {bf10:.2f}"; color = "#000000"
-			elif 1 < bf10 < 3:
-				string = r"BF$_{10}$" + f" = {bf10:.2f}"; color = "#000000"
-			elif 3 < bf10 < 10:
-				string = r"BF$_{10}$" + f" = {bf10:.2f}"; color = "#400000"
-			elif 10 < bf10 < 30:
-				string = r"BF$_{10}$" + f" = {bf10:.2f}"; color = "#800000"
-			elif 30 < bf10 < 100:
-				string = r"BF$_{10}$" + f" = {bf10:.2f}"; color = "#BF0000"
-			elif bf10 > 100:
-				string = r"BF$_{10}$" + f" > 100"; color = "#FF0000"
-			elif np.isnan(bf10):
-				string = r"BF$_{10}$ NaN"; color = "#000000"
+		## Evidence categories (Jeffreys/Lee & Wagenmakers): upper bounds are inclusive
+		bf10_colors = ["#000000", "#400000", "#800000", "#BF0000", "#FF0000"]  # favours rho != 0
+		bf01_colors = ["#000000", "#000080", "#061D95", "#0D3AA9", "#1974D2"]  # favours rho = 0
+		def _bf_label(bf, sub, colors):
+			if bf > 100:
+				return r"BF$_{" + sub + r"}$" + " > 100", colors[4]
+			idx = 0 if bf <= 3 else 1 if bf <= 10 else 2 if bf <= 30 else 3
+			return r"BF$_{" + sub + r"}$" + f" = {bf:.2f}", colors[idx]
+
+		if np.isnan(bf10):  # e.g. constant variable -> undefined correlation
+			string, color = r"BF$_{10}$ = NA", "#000000"
+		elif bf10 >= 1:  # BF10: Favours the alternative hypothesis (rho != 0)
+			string, color = _bf_label(bf10, "10", bf10_colors)
 		else:  # BF01: Favours the null hypothesis (rho = 0)
-			bf01 = 1/bf10
-			if bf01 == 1.:
-				string = r"BF$_{01}$" + f" = {bf01:.2f}"; color = "#000000"
-			elif 1 < bf01 < 3:
-				string = r"BF$_{01}$" + f" = {bf01:.2f}"; color = "#000000"
-			elif 3 < bf01 < 10:
-				string = r"BF$_{01}$" + f" = {bf01:.2f}"; color = "#000080"
-			elif 10 < bf01 < 30:
-				string = r"BF$_{01}$" + f" = {bf01:.2f}"; color = "#061D95"
-			elif 30 < bf01 < 100:
-				string = r"BF$_{01}$" + f" = {bf01:.2f}"; color = "#0D3AA9"
-			elif bf01 > 100:
-				string = r"BF$_{01}$" + f" > 100"; color = "#1974D2"
-			elif np.isnan(bf01):
-				string = r"BF$_{01}$ NaN"; color = "#000000"
+			BayesFactor01_exact = 1/bf10 if bf10 > 0 else np.inf
+			string, color = _bf_label(BayesFactor01_exact, "01", bf01_colors)
 
 		if lab == 'True sample time':
 			ax.annotate("[True] " + string, xy=(.02, .88), xycoords=ax.transAxes, color=color, fontsize='medium')
@@ -283,9 +266,9 @@ def run_simulation(inputs):
 		ax.set_xlim(left=0)
 		ax.set_ylim(bottom=0)
 
-	name, df, par, t0, tf, n_sim = inputs
+	name, df, par, t0, tf, n_sim, pos = inputs
 
-	pos = mp.current_process()._identity[0]-1  # For progress bar
+	# pos = mp.current_process()._identity[0]-1  # For progress bar
 	times = np.linspace(t0, tf+1, num=5000)
 
 	mT0, sT0 = par['mT0'], par['sT0']
@@ -310,7 +293,7 @@ def run_simulation(inputs):
 	if not os.path.exists(save_path_real): os.mkdir(save_path_real)
 	else: pass
 
-	random_clones = rng.randint(low=1, high=n_sim, size=1000)  # select 1000 random clones to plot trees
+	random_clones = rng.randint(low=1, high=n_sim, size=1_000)  # select 1000 random clones to plot trees
 	for counter in tqdm.trange(n_sim, desc=f"[{name}] Generate Trees", leave=False, position=pos+1):
 		# TIMERS SETTING
 		T0 = sps.lognorm.rvs(sT0, scale=mT0, random_state=rng)  	   # sample time to first division
@@ -366,16 +349,16 @@ def run_simulation(inputs):
 			# 	ax.plot(times[:first_destiny+1], Zg[:first_destiny+1], 'blue', label='Dividing')
 			# 	ax.plot(times[first_destiny:], Zg_des[first_destiny:], '--', c='green', label='Destiny')
 			# 	ax.scatter(D, Zg_des[first_destiny], marker='*', c='green', ec='k', zorder=2.5)
-			# 	ax.annotate(f"$t_{{dd}}={D:.2f}h$", xy=(D, Zg_des[first_destiny]), xycoords="data", xytext=(0.01, 0.7), textcoords='axes fraction', 
+			# 	ax.annotate(f"$t_{{dd}}={D:.2f}h$", xy=(D, Zg_des[first_destiny]), xycoords="data", xytext=(0.01, 0.7), textcoords='axes fraction',
 			# 				arrowprops=dict(facecolor='forestgreen', shrink=0), va='bottom', color='forestgreen', zorder=-1, fontsize='large')
 			# else:
 			# 	ax.plot(times, Zg, 'blue', label='Dividing')
 			# 	ax.scatter(D, 0, marker='*', c='green', ec='k', zorder=2.5)  # where destiny would have been
-			# 	ax.annotate(f"$t_{{dd}}={D:.2f}h$", xy=(D, 0), xycoords="data", xytext=(0.01, 0.7), textcoords='axes fraction', 
+			# 	ax.annotate(f"$t_{{dd}}={D:.2f}h$", xy=(D, 0), xycoords="data", xytext=(0.01, 0.7), textcoords='axes fraction',
 			# 				arrowprops=dict(facecolor='forestgreen', shrink=0), va='bottom', color='forestgreen', zorder=-1, fontsize='large')
 			# if not np.isnan(tld):
 			# 	ax.scatter(tld, max_cell, c='green', ec='k', zorder=2.5)
-			# 	ax.annotate(f"$t_{{ld}}={tld:.2f}h$", xy=(tld, max_cell), xycoords="data", xytext=(0.01, 0.85), textcoords='axes fraction', 
+			# 	ax.annotate(f"$t_{{ld}}={tld:.2f}h$", xy=(tld, max_cell), xycoords="data", xytext=(0.01, 0.85), textcoords='axes fraction',
 			# 				arrowprops=dict(facecolor='forestgreen', shrink=0), va='bottom', color='forestgreen', zorder=-1, fontsize='large')
 			# ax.scatter(T0, 1, c='blue', ec='k', zorder=2.5)
 			# ax.scatter(X, max_cell, marker='X', c='red', ec='k', zorder=2.5)
@@ -404,14 +387,14 @@ def run_simulation(inputs):
 			heights = [6, 1]
 			gs_kw = dict(width_ratios=widths, height_ratios=heights)
 			fig, axes = plt.subplots(nrows=2, sharex=True, gridspec_kw=gs_kw)
-			
+
 			plot_tree(tree, axes[0], tf, 0, 1)
 			axes[0].set_title(f"Clone #{counter}", x=0.01, ha='left', weight='bold', fontsize='x-large')
 			axes[0].axvline(T0, ls=':', c='blue', zorder=-1)
 			axes[0].axvline(tld, ls=':', c='forestgreen', zorder=-1)
 			axes[0].axvline(D, ls=':', c='forestgreen', zorder=-1)
 			axes[0].axvline(tdie, ls=':', c='red', zorder=-1)
-			
+
 			axes[1].scatter(T0, 1, marker='o', ec='k', c='blue', zorder=10, label=f'$t_{{div}}^0 = {T0:.2f}$h')
 			axes[1].axvline(T0, ls=':', c='blue', zorder=-1)
 			axes[1].annotate(r"$\rightarrow$" + f"$t_{{div}}^{{k\geq1}}={T:.2f}$h", xy=(T0+1, 0.64), xycoords=('data', 'axes fraction'), fontsize='x-large')
@@ -445,7 +428,6 @@ def run_simulation(inputs):
 
 			fig.savefig(f"{save_path_real}/c{counter}.pdf", dpi=300)
 			plt.close(fig)
-
 	df_sim = pd.DataFrame({
 		"tdiv0": TIME_TO_FIRST_DIV,
 		"tdiv": TIME_TO_SUB_DIV,
@@ -453,27 +435,29 @@ def run_simulation(inputs):
 		"tdie": TIME_TO_DIE,
 		"Label": LABEL
 	})
-	
+
 	cols = ['#bc5090', '#003f5c']  # cols = ['#e6194B', '#003f5c']
 	bin_list = np.arange(start=0, stop=np.nanmax(df_sim.max(numeric_only=True)), step=1)
 	plt.rcParams.update({'axes.titlesize': 22, 'axes.labelsize': 22})
-	g = sns.pairplot(df_sim, 
-					 hue="Label", 
-					 markers=["o", "o"], 
-					 palette=sns.color_palette(cols), height=1.5, corner=True, 
-					 diag_kind='hist', 
-					 diag_kws=dict(bins=bin_list, density=True, ec='k', lw=1, alpha=0.3), 
-					 plot_kws=dict(s=22, ec='none', linewidth=1, alpha=0.2, rasterized=True), 
-					 grid_kws=dict(diag_sharey=False))
+	g = sns.pairplot(
+		df_sim,
+		hue="Label",
+		markers=["o", "o"],
+		palette=sns.color_palette(cols), height=1.5, corner=True,
+		diag_kind='hist',
+		diag_kws=dict(bins=bin_list, stat="density", common_norm=False, element="bars", ec='k', lw=1, alpha=0.3),
+		plot_kws=dict(s=22, ec='none', linewidth=1, alpha=0.2, rasterized=True),
+		grid_kws=dict(diag_sharey=False)
+	)
 	g._legend.remove()
 	g.map_diag(diag)
-	titles = [r'Time to first div ($T_{div}^0$)', r'Avg. sub div time ($T_{div}^{k\geq1}$)', 
+	titles = [r'Time to first div ($T_{div}^0$)', r'Avg. sub div time ($T_{div}^{k\geq1}$)',
 			  r'Time to last div ($T_{ld}$)', r'Time to death ($T_{die}$)']
 	colors = ['blue', 'orange', 'green', 'red']
 	for ax_diag, col, cor in zip(np.diag(g.axes), titles, colors):
 		ax_diag.set_title(col, color=cor, fontsize=16)
 	g.map_lower(corrfunc)
-	plt.rcParams.update({'axes.titlesize': rc['axes.titlesize'], 
+	plt.rcParams.update({'axes.titlesize': rc['axes.titlesize'],
 						'ytick.labelsize': rc['ytick.labelsize']})
 
 	data_color = '#ffa600'
@@ -523,20 +507,20 @@ def run_simulation(inputs):
 			g.axes[i,j].set_xlim(left=0, right=np.nanmax(df_sim['tld']))
 	g.axes[3,3].set_xlabel(r"$T_{die}$", fontsize=22)
 	handles, labels = g.axes[1,0].get_legend_handles_labels()
-	leg = g.fig.legend(handles=handles, 
-					   labels=labels, 
+	leg = g.fig.legend(handles=handles,
+					   labels=labels,
 					   loc='center right',
 					   markerscale=2,
 					   columnspacing=1, handletextpad=0.1,
 					   bbox_to_anchor=(1, 0.45), fontsize=16, ncol=1)  # with data (different anchor value)
-	for lh in leg.legendHandles:
+	for lh in leg.legend_handles:
 		lh.set_alpha(1)
 	g.fig.set_size_inches(12, 9)
 	g.fig.tight_layout(rect=(0, 0, 1, 1))
 	g.fig.subplots_adjust(hspace=0.07, wspace=0.07)
 
 
-	## Add interna plot for simulation setup
+	## Add internal plot for simulation setup
 	left, bottom, width, height = [0.61, 0.63, 0.38, 0.32]
 	in_ax = g.fig.add_axes([left, bottom, width, height])
 
@@ -568,15 +552,15 @@ if __name__ == "__main__":
 	data = {
 		'b_cpg/cpg3': path_data[path_data.index(loc_data + '/' + 'b_cpg_cpg3_0.0.csv')],
 		'b_cpg/cpg4': path_data[path_data.index(loc_data + '/' + 'b_cpg_cpg4_0.0.csv')],
-		't_il2/1U_aggre': path_data[path_data.index(loc_data + '/' + 'aggre_1U_1.0.csv')], 
+		't_il2/1U_aggre': path_data[path_data.index(loc_data + '/' + 'aggre_1U_1.0.csv')],
 		't_il2/3U_aggre': path_data[path_data.index(loc_data + '/' + 'aggre_3U_2.0.csv')],
 		't_il2/10U_aggre': path_data[path_data.index(loc_data + '/' + 'aggre_10U_3.0.csv')],
-		't_misc_20140211_1.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140211_1.0.csv')], 
+		't_misc_20140211_1.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140211_1.0.csv')],
 		't_misc_20140211_2.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140211_2.0.csv')],
 		't_misc_20140211_3.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140211_3.0.csv')],
-		't_misc_20140211_4.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140211_4.0.csv')], 
-		't_misc_20140325_1.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140325_1.0.csv')], 
-		't_misc_20140325_2.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140325_2.0.csv')], 
+		't_misc_20140211_4.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140211_4.0.csv')],
+		't_misc_20140325_1.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140325_1.0.csv')],
+		't_misc_20140325_2.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140325_2.0.csv')],
 		't_misc_20140325_3.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140325_3.0.csv')],
 		't_misc_20140325_4.0': path_data[path_data.index(loc_data + '/' + 't_misc_20140325_4.0.csv')]
 	}
@@ -594,17 +578,17 @@ if __name__ == "__main__":
 		't_misc_20140325_1.0': {'mT0': 34.09, 'sT0': 0.1, 'mT': 10.23, 'sT': 0.2, 'mD': 42.48, 'sD': 0.2, 'mX': 48.13, 'sX': 0.22},
 		't_misc_20140325_2.0': {'mT0': 39.25, 'sT0': 0.14, 'mT': 12.83, 'sT': 0.38, 'mD': 48.38, 'sD': 0.18, 'mX': 54.22, 'sX': 0.13},
 		't_misc_20140325_3.0': {'mT0': 34.5, 'sT0': 0.07, 'mT': 10.28, 'sT': 0.17, 'mD': 41.35, 'sD': 0.15, 'mX': 46.95, 'sX': 0.17},
-		't_misc_20140325_4.0': {'mT0': 34.12, 'sT0': 0.08, 'mT': 11.5, 'sT': 0.23, 'mD': 39.17, 'sD': 0.19, 'mX': 43.6, 'sX': 0.18}, 
+		't_misc_20140325_4.0': {'mT0': 34.12, 'sT0': 0.08, 'mT': 11.5, 'sT': 0.23, 'mD': 39.17, 'sD': 0.19, 'mX': 43.6, 'sX': 0.18},
 	}
 
 	# change your simulation time here
 	t0, tf = 0, 140
-	
-	inputs = []
+	pos, inputs = 0, []
 	for (key, datum), (_, par) in zip(data.items(), pars.items()):
 		df = pd.read_csv(datum)
 		df['Label'] = "Data"
-		inputs.append((key, df, par, t0, tf, 1000000))
+		inputs.append((key, df, par, t0, tf, 1_000_000, pos))
+		pos += 1
 
 	tqdm.tqdm.set_lock(mp.RLock())  # for managing output contention
 	p = mp.Pool(initializer=tqdm.tqdm.set_lock, initargs=(tqdm.tqdm.get_lock(),))
@@ -618,4 +602,4 @@ if __name__ == "__main__":
 	now = datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 	print(f"> DONE SIMULATION ! {now}")
 	print("> Elapsed Time = {:0>2}:{:0>2}:{:05.2f}".format(int(hours),int(minutes),seconds))
-	
+
