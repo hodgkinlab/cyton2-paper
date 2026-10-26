@@ -1,5 +1,5 @@
 """
-Last update: 2-September-2021
+Last update: 26-October-2026
 
 Bayesian inference to select the best distribution class (i.e. model selection) given the observed times
 [Output] Fig4 in the main article; FigS4, FigS5 in the Supplementary Material
@@ -13,32 +13,27 @@ pd.set_option('display.expand_frame_repr', False)
 import seaborn as sns
 import matplotlib as mpl; mpl.use('pdf')
 import matplotlib.pyplot as plt
+import scipy as sp
 import scipy.stats as sps
-import arviz as az
-import pymc3 as pm
-import theano as TT
+import pymc as pm
 import xarray as xr
 from _func import ecdf
 rng = np.random.RandomState(seed=10230721)
 
 ## Check library versions
 try:
-	assert(pm.__version__=='3.9.3')
-	assert(TT.__version__=='1.0.5')
-	assert(az.__version__=='0.11.0')
-	assert(sns.__version__=='0.10.1')
+	assert(pm.__version__=='6.3.2')
+	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
-	print("[VersionError] Please check if the following versions of PyMC3, Theano, Arviz, seaborn libraries are installed:")
-	print("pymc3==3.9.3")
-	print("Theano==1.0.5")
-	print("arviz==0.11.0")
-	print("seaborn==0.10.1")
+	print("[VersionError] Please check if the following versions of PyMC and seaborn libraries are installed:")
+	print("pymc==6.3.2")
+	print("seaborn==0.13.2")
 	sys.exit()
 
 # GLOBAL PLOT SETTINGS
 rc = {
 	'figure.figsize': (8, 6),
-	'font.size': 16, 
+	'font.size': 16,
 	'axes.titlesize': 16, 'axes.labelsize': 16,
 	'xtick.labelsize': 16, 'ytick.labelsize': 16,
 	'legend.fontsize': 16, 'legend.title_fontsize': None,
@@ -114,37 +109,23 @@ DATA_PROPERTY = {
 }
 
 
-class DelayedLognormal(pm.Continuous):
-	def __init__(self, mu=0.0, tau=None, sigma=None, c=0.0, *args, **kwargs):
-		super(DelayedLognormal, self).__init__(*args, **kwargs)
-		self.mu = mu
-		self.c = c
-		self.tau, self.sigma = pm.distributions.continuous.get_tau_sigma(tau=tau, sigma=sigma)
-	
-	def logp(self, value):
-		mu = self.mu
-		tau = self.tau
-		x = value - self.c
+def dexp_logp(value, lam, c): # Alternative format without pymc.CustomDist(...) - NOT USED HERE
+	x = value - c
+	return pm.math.switch(x > 0, pm.math.log(lam) - lam * x, -np.inf)
 
-		bound = pm.distributions.continuous.bound
-		return bound(-0.5*tau*(pm.math.log(x) - mu)**2 + \
-					 0.5*pm.math.log(tau/(2.*np.pi)) - \
-					 pm.math.log(x),
-					 tau > 0, x > 0)
+def dLN_logp(value, mu, sigma, c): # Alternative format without pymc.CustomDist(...) - NOT USED HERE
+	x = value - c
+	x_safe = pm.math.switch(x > 0, x, 1.0)   # keep log() finite in the unused branch
+	log_x = pm.math.log(x_safe)
+	logp = (
+		-0.5 * ((log_x - mu) / sigma) ** 2
+		- pm.math.log(sigma)
+		- 0.5 * np.log(2 * np.pi)
+		- log_x
+	)
+	return pm.math.switch(x > 0, logp, -np.inf)
 
-class DelayedExponential(pm.Continuous):
-	def __init__(self, lam=None, c=0.0, *args, **kwargs):
-		super(DelayedExponential, self).__init__(*args, **kwargs)
-		self.lam = lam
-		self.c = c
-	
-	def logp(self, value):
-		lam = self.lam
-		x = value - self.c
 
-		bound = pm.distributions.continuous.bound
-		return bound(pm.math.log(lam) - lam * x, lam > 0, x > 0)
-	
 def get_dexp_cdf_from_posterior(x, lamb, c):
 	s = []
 	for l, t in zip(lamb.values, c.values):
@@ -153,27 +134,26 @@ def get_dexp_cdf_from_posterior(x, lamb, c):
 
 def confidence_band(x):
 	mean = np.mean(x, axis=0)
-	low, high = np.percentile(x, q=[2.5, 97.5], interpolation='nearest', axis=0)
+	low, high = np.percentile(x, q=[2.5, 97.5], method='nearest', axis=0)
 	return mean, low, high
 
 def _waic(trace, name, idx=0):
-	log_likelihood = trace.log_likelihood[list(trace.log_likelihood.data_vars)[0]]
-	log_likelihood = log_likelihood.stack(sample=("chain", "draw"))  # if has more than 1 chain
-
-	shape = log_likelihood.shape
-	n_samples = shape[-1]  # samples from posterior distribution
-	n_data = np.product(shape[:-1])  # number of data points
+	log_likelihood = trace.log_likelihood
+	log_likelihood = log_likelihood[list(log_likelihood.data_vars)[0]].stack(sample=("chain", "draw"))  # if has more than 1 chain
+	log_likelihood = log_likelihood.transpose(..., "sample").values.reshape(-1, log_likelihood.sizes["sample"])  # (n_data, S)
 
 	# Eq.2 (lppd_i = lppd per data point): log( 1/S * \sum_s^S( P(z_i|Theta_s) ) = logsumexp(logLike) - log(S)
-	lppd_i = np.log(np.sum(np.exp(log_likelihood.values), axis=1)) - np.log(n_samples)  
-	vars_lpd = log_likelihood.var(dim="sample").values
-	waic_i = -2. * (lppd_i - vars_lpd)
+	lppd_i = sp.special.logsumexp(log_likelihood, axis=1) - np.log(log_likelihood.shape[1])
+	p_waic_i = np.var(log_likelihood, axis=1)
+	waic_i = -2. * (lppd_i - p_waic_i)  # deviance scale
 
-	waic = np.sum(waic_i)
-	p_waic = np.sum(vars_lpd)  # penalty term
-	
+	n = waic_i.size
+
+	waic = waic_i.sum()
+	p_waic = p_waic_i.sum()  # penalty term
+
 	# Standard error of WAIC
-	se = np.sqrt(n_data * np.var(waic_i))
+	se = np.sqrt(n * np.var(waic_i))
 
 	res = pd.DataFrame({'name': name, 'waic': waic, 'p_waic': p_waic, 'se': se, 'waic_i': [waic_i]}, index=pd.Index([idx]))
 	return res
@@ -198,6 +178,15 @@ def compare_waics(traces, names):
 	waics.index.name = 'rank'
 	return waics
 
+def plot_waic(df, ax):
+	y = np.arange(len(df))[::-1]
+	ax.errorbar(df['waic'], y, xerr=df['se'], fmt='o', mfc='none', color='k')
+	ax.errorbar(df['waic'].iloc[1:], y[1:]+0.25, xerr=df['delta_se'].iloc[1:], fmt='^', color='grey', zorder=1)
+	ax.axvline(df['waic'].iloc[0], ls='--', color='grey', lw=0.8)
+	ax.set_yticks(y)
+	ax.set_yticklabels(df['name'])
+	ax.set_xlabel("Deviance (WAIC)")
+
 if __name__ == "__main__":
 	### Import data
 	loc_data = './data/_processed/collapsed_times'
@@ -212,10 +201,10 @@ if __name__ == "__main__":
 	path_data = [path for path in path_data if path not in excl]  # exclude individual IL-2 dataset (use aggregated one)
 
 	## SET ITERATION AND TUNING NUMBERS
-	niter, ntune = 1000000, 10000
-	nchain = ncore = 5
-	nsubsample = 10000
-	dt = 1000
+	niter, ntune = 1_000_000, 100_000
+	nchain = ncore = 6
+	nsubsample = 100_000
+	dt = 1_000
 
 	### HALF-NORMAL PRIORS FOR WEIBULL (UNIFORM PRIORS DOESN'T WORK)
 	HALFN_STD = 500 * np.sqrt(1 / (1 - 2/np.pi))
@@ -238,7 +227,7 @@ if __name__ == "__main__":
 		for i, (var, data) in enumerate(df.items()):
 			print(f'------------------------ BEGIN {var} ({fname}) ------------------------')
 			# Decide which axis to draw
-			if var  == 'tdiv0': 
+			if var  == 'tdiv0':
 				ploc = 0
 				axes[0].set_title(f"Time to first division ({VAR_MAP['tdiv0']})", x=0.01, ha='left', fontsize=13.5)
 			elif var == 'tdiv':
@@ -247,7 +236,7 @@ if __name__ == "__main__":
 			elif var == 'tld':
 				ploc = 2
 				axes[2].set_title(f"Time to last division ({VAR_MAP['tld']})", x=0.01, ha='left', fontsize=13.5)
-			elif var == 'tdie': 
+			elif var == 'tdie':
 				ploc = 3
 				axes[3].set_title(f"Time to death ({VAR_MAP['tdie']})", x=0.01, ha='left', fontsize=13.5)
 			axes[ploc].set_ylabel("eCDF")
@@ -267,20 +256,30 @@ if __name__ == "__main__":
 				# 									      GAMMA DISTRIBUTION											#
 				#########################################################################################################
 				print("-->>>>>> GAMMA")
-				with pm.Model() as gamma_model: 
+				with pm.Model() as gamma_model:
 					alpha1 = pm.Uniform('alpha1', lower=1E-10, upper=200)
 					beta1 = pm.Uniform('beta1', lower=1E-10, upper=200)
 					gamma = pm.Gamma('gamma', alpha=alpha1, beta=beta1, observed=data)
-					gamma_trace = pm.sample(draws=niter,
-											tune=ntune, 
-											chains=nchain, 
-											cores=ncore,
-											random_seed=17198734,
-											target_accept=0.95, 
-											init='jitter+adapt_diag', 
-											return_inferencedata=True)
-				gamma_waic = az.waic(gamma_trace, gamma_model, scale='deviance')  # calculate WAIC
-				gamma_summary = pm.summary(gamma_trace)
+					gamma_trace = pm.sample(
+						draws=niter,
+						tune=ntune,
+						chains=nchain,
+						cores=ncore,
+
+						## PyMC 6 switches to nutpie if installed, which ignores init/target_accept settings below
+						nuts_sampler='nutpie',
+						return_inferencedata=True,
+						progressbar="split+stats",
+						random_seed=17198734,
+
+						## Uncomment to use original NUTS sampler
+						# nuts_sampler='pymc',
+						# target_accept=0.95,
+						# init='jitter+adapt_diag',
+						# mp_ctx="forkserver"
+					)
+					pm.compute_log_likelihood(gamma_trace)
+				gamma_summary = pm.stats.summary(gamma_trace)
 
 				## Sample from posterior distribution to generate cdfs and plot over eCDF
 				# all_gamma_cdfs = xr.apply_ufunc(
@@ -289,7 +288,7 @@ if __name__ == "__main__":
 				# )
 				## Get random subset of the posterior
 				idx = rng.choice(gamma_trace.posterior.alpha1.size, nsubsample)
-				post = gamma_trace.posterior.stack(sample=("chain", "draw")).isel(sample=idx)
+				post = gamma_trace.posterior.to_dataset().stack(sample=("chain", "draw")).isel(sample=idx)
 				gamma_cdfs = xr.apply_ufunc(
 					lambda alpha, beta, x: sps.gamma(a=alpha, scale=1/beta).cdf(x),
 					post["alpha1"], post["beta1"], xrange
@@ -308,23 +307,31 @@ if __name__ == "__main__":
 				# 									     LOGNORMAL DISTRIBUTION											#
 				#########################################################################################################
 				print("-->>>>>> LOGNORMAL")
-				with pm.Model() as lnorm_model: 
+				with pm.Model() as lnorm_model:
 					mu1 = pm.Uniform('mu1', lower=1E-10, upper=200)
 					sigma1 = pm.Uniform('sigma1', lower=1E-10, upper=200)
 					lnorm = pm.Lognormal('lnorm', mu=mu1, sigma=sigma1, observed=data)  # For trace plot
-					lnorm_trace = pm.sample(draws=niter, 
-											tune=ntune, 
-											chains=nchain, 
-											cores=ncore, 
-											random_seed=33541166,
-											target_accept=0.95,
-											init='jitter+adapt_diag', 
-											return_inferencedata=True)
-				lnorm_waic = az.waic(lnorm_trace, lnorm_model, scale='deviance')
-				lnorm_summary = pm.summary(lnorm_trace)
-				
+					lnorm_trace = pm.sample(
+						draws=niter,
+						tune=ntune,
+						chains=nchain,
+						cores=ncore,
+						nuts_sampler='nutpie',
+						return_inferencedata=True,
+						progressbar="split+stats",
+						random_seed=33541166,
+
+						## Uncomment to use original NUTS sampler
+						# nuts_sampler='pymc',
+						# target_accept=0.95,
+						# init='jitter+adapt_diag',
+						# mp_ctx="forkserver"
+					)
+					pm.compute_log_likelihood(lnorm_trace)
+				lnorm_summary = pm.stats.summary(lnorm_trace)
+
 				idx = rng.choice(lnorm_trace.posterior.mu1.size, nsubsample)
-				post = lnorm_trace.posterior.stack(sample=("chain", "draw")).isel(sample=idx)
+				post = lnorm_trace.posterior.to_dataset().stack(sample=("chain", "draw")).isel(sample=idx)
 				lnorm_cdfs = xr.apply_ufunc(
 					lambda mu, sigma, x: sps.lognorm(s=sigma, scale=np.exp(mu)).cdf(x),
 					post["mu1"], post["sigma1"], xrange
@@ -342,23 +349,31 @@ if __name__ == "__main__":
 				# 									     NORMAL DISTRIBUTION											#
 				#########################################################################################################
 				print("-->>>>>> NORMAL")
-				with pm.Model() as norm_model: 
+				with pm.Model() as norm_model:
 					mu2 = pm.Uniform('mu2', lower=1E-10, upper=200)
 					sigma2 = pm.Uniform('sigma2', lower=1E-10, upper=200)
 					norm = pm.Normal('norm', mu=mu2, sigma=sigma2, observed=data)
-					norm_trace = pm.sample(draws=niter, 
-											tune=ntune, 
-											chains=nchain, 
-											cores=ncore, 
-											random_seed=67754922,
-											target_accept=0.95, 
-											init='jitter+adapt_diag', 
-											return_inferencedata=True)
-				norm_waic = az.waic(norm_trace, norm_model, scale='deviance')
-				norm_summary = pm.summary(norm_trace)
+					norm_trace = pm.sample(
+						draws=niter,
+						tune=ntune,
+						chains=nchain,
+						cores=ncore,
+						nuts_sampler='nutpie',
+						return_inferencedata=True,
+						progressbar="split+stats",
+						random_seed=67754922,
+
+						## Uncomment to use original NUTS sampler
+						# nuts_sampler='pymc',
+						# target_accept=0.95,
+						# init='jitter+adapt_diag',
+						# mp_ctx="forkserver"
+					)
+					pm.compute_log_likelihood(norm_trace)
+				norm_summary = pm.stats.summary(norm_trace)
 
 				idx = rng.choice(norm_trace.posterior.mu2.size, nsubsample)
-				post = norm_trace.posterior.stack(sample=("chain", "draw")).isel(sample=idx)
+				post = norm_trace.posterior.to_dataset().stack(sample=("chain", "draw")).isel(sample=idx)
 				norm_cdfs = xr.apply_ufunc(
 					lambda mu, sigma, x: sps.norm(loc=mu, scale=sigma).cdf(x),
 					post["mu2"], post["sigma2"], xrange
@@ -375,25 +390,33 @@ if __name__ == "__main__":
 				# 									     WEIBULL DISTRIBUTION											#
 				#########################################################################################################
 				print("-->>>>>> WEIBULL")
-				with pm.Model() as weibull_model: 
+				with pm.Model() as weibull_model:
 					# alpha2 = pm.Uniform('alpha2', lower=1E-10, upper=200)
 					# beta2 = pm.Uniform('beta2', lower=1E-10, upper=200)
 					alpha2 = pm.HalfNormal('alpha2', sigma=HALFN_STD)
 					beta2 = pm.HalfNormal('beta2', sigma=HALFN_STD)
 					weibull = pm.Weibull('weibull', alpha=alpha2, beta=beta2, observed=data)
-					weibull_trace = pm.sample(draws=niter, 
-												tune=ntune, 
-												chains=nchain, 
-												cores=ncore,
-												random_seed=26914075,
-												target_accept=0.95, 
-												init='jitter+adapt_diag', 
-												return_inferencedata=True)
-				weibull_waic = az.waic(weibull_trace, weibull_model, scale='deviance')
-				weibull_summary = pm.summary(weibull_trace)
+					weibull_trace = pm.sample(
+						draws=niter,
+						tune=ntune,
+						chains=nchain,
+						cores=ncore,
+						nuts_sampler='nutpie',
+						return_inferencedata=True,
+						progressbar="split+stats",
+						random_seed=26914075,
+
+						## Uncomment to use original NUTS sampler
+						# nuts_sampler='pymc',
+						# target_accept=0.95,
+						# init='jitter+adapt_diag',
+						# mp_ctx="forkserver"
+					)
+					pm.compute_log_likelihood(weibull_trace)
+				weibull_summary = pm.stats.summary(weibull_trace)
 
 				idx = rng.choice(weibull_trace.posterior.alpha2.size, nsubsample)
-				post = weibull_trace.posterior.stack(sample=("chain", "draw")).isel(sample=idx)
+				post = weibull_trace.posterior.to_dataset().stack(sample=("chain", "draw")).isel(sample=idx)
 				weibull_cdfs = xr.apply_ufunc(
 					lambda alpha, beta, x: sps.weibull_min(c=alpha, scale=beta).cdf(x),
 					post["alpha2"], post["beta2"], xrange
@@ -410,24 +433,37 @@ if __name__ == "__main__":
 				# 									   DELAYED EXP DISTRIBUTION											#
 				#########################################################################################################
 				print("-->>>>>> DELAYED EXPONENTIAL")
-				with pm.Model() as dexp_model: 
+				with pm.Model() as dexp_model:
 					lamb = pm.Uniform('lamb', lower=1E-10, upper=2.)
 					c = pm.Uniform('c', lower=0., upper=np.nanmin(data))
 
-					dexp = DelayedExponential('dexp', lam=lamb, c=c, observed=data)
-					dexp_trace = pm.sample(draws=niter,
-										   tune=ntune,
-										   chains=nchain,
-										   cores=ncore,
-										   random_seed=89475927,
-										   target_accept=0.95,
-										   init='jitter+adapt_diag',
-										   return_inferencedata=True)
-				dexp_waic = az.waic(dexp_trace, dexp_model, scale='deviance')
-				dexp_summary = pm.summary(dexp_trace)
+					dexp = pm.CustomDist(
+						'dexp', lamb, c,
+						dist=lambda lam, c, size: pm.Exponential.dist(lam=lam, size=size) + c,
+						observed=data,
+					)
+					# dexp = pm.CustomDist('dexp', lamb, c, logp=dexp_logp, observed=data)
+					dexp_trace = pm.sample(
+						draws=niter,
+						tune=ntune,
+						chains=nchain,
+						cores=ncore,
+						nuts_sampler='nutpie',
+						return_inferencedata=True,
+						progressbar="split+stats",
+						random_seed=89475927,
+
+						## Uncomment to use original NUTS sampler
+						# nuts_sampler='pymc',
+						# target_accept=0.95,
+						# init='jitter+adapt_diag',
+						# mp_ctx="forkserver"
+					)
+					pm.compute_log_likelihood(dexp_trace)
+				dexp_summary = pm.stats.summary(dexp_trace)
 
 				idx = rng.choice(dexp_trace.posterior.lamb.size, nsubsample)
-				post = dexp_trace.posterior.stack(sample=("chain", "draw")).isel(sample=idx)
+				post = dexp_trace.posterior.to_dataset().stack(sample=("chain", "draw")).isel(sample=idx)
 				dexp_cdfs = get_dexp_cdf_from_posterior(xrange, post["lamb"], post["c"])
 				dexp_mean, dexp_low, dexp_high = confidence_band(dexp_cdfs)
 				axes[ploc].plot(xrange, dexp_mean, ls=lstys[4], color=colors[i], label=rf"dExp({dexp_summary.at['lamb', 'mean']:.2f}, {dexp_summary.at['c', 'mean']:.2f})")
@@ -441,31 +477,44 @@ if __name__ == "__main__":
 				# 									DELAYED LOGNORMAL DISTRIBUTION										#
 				#########################################################################################################
 				print("-->>>>>> DELAYED LOGNORMAL")
-				with pm.Model() as dLN_model: 
+				with pm.Model() as dLN_model:
 					muLN = pm.Uniform('muLN', lower=1E-10, upper=200)
 					sigmaLN = pm.Uniform('sigmaLN', lower=1E-10, upper=200)
 					c = pm.Uniform('c', lower=0., upper=np.nanmin(data))
-					
-					dLN = DelayedLognormal('dLN', mu=muLN, sigma=sigmaLN, c=c, observed=data)
-					dLN_trace = pm.sample(draws=niter,
-										  tune=ntune,
-										  chains=nchain,
-										  cores=ncore,
-										  random_seed=55150623,
-									   	  target_accept=0.95,
-										  init='jitter+adapt_diag',
-										  return_inferencedata=True)
-				dLN_waic = az.waic(dLN_trace, dLN_model, scale='deviance')
-				dLN_summary = pm.summary(dLN_trace)
+
+					dLN = pm.CustomDist(
+						'dLN', muLN, sigmaLN, c,
+						dist=lambda mu, sigma, c, size: pm.LogNormal.dist(mu=mu, sigma=sigma, size=size) + c,
+						observed=data,
+					)
+					# dLN = pm.CustomDist('dLN', muLN, sigmaLN, c, logp=dLN_logp, observed=data)
+					dLN_trace = pm.sample(
+						draws=niter,
+						tune=ntune,
+						chains=nchain,
+						cores=ncore,
+						nuts_sampler='nutpie',
+						return_inferencedata=True,
+						progressbar="split+stats",
+						random_seed=55150623
+
+						## Uncomment to use original NUTS sampler
+						# nuts_sampler='pymc',
+						# target_accept=0.95,
+						# init='jitter+adapt_diag',
+						# mp_ctx="forkserver"
+					)
+					pm.compute_log_likelihood(dLN_trace)
+				dLN_summary = pm.stats.summary(dLN_trace)
 
 				idx = rng.choice(dLN_trace.posterior.muLN.size, nsubsample)
-				post = dLN_trace.posterior.stack(sample=("chain", "draw")).isel(sample=idx)
+				post = dLN_trace.posterior.to_dataset().stack(sample=("chain", "draw")).isel(sample=idx)
 				dLN_cdfs = xr.apply_ufunc(
 					lambda mu, sigma, c, x: sps.lognorm(s=sigma, scale=np.exp(mu), loc=c).cdf(x),
 					post["muLN"], post["sigmaLN"], post["c"], xrange
 				)
 				dLN_mean, dLN_low, dLN_high = confidence_band(dLN_cdfs)
-				axes[ploc].plot(xrange, dLN_mean, ls=lstys[5], color=colors[i], 
+				axes[ploc].plot(xrange, dLN_mean, ls=lstys[5], color=colors[i],
 								label=rf"dLN({dLN_summary.at['muLN', 'mean']:.2f}, {dLN_summary.at['sigmaLN', 'mean']:.2f}, {dLN_summary.at['c', 'mean']:.2f})")
 				axes[ploc].plot(xrange, dLN_low, ls=lstys[5], lw=0.3, color=colors[i])
 				axes[ploc].plot(xrange, dLN_high, ls=lstys[5], lw=0.3, color=colors[i])
@@ -486,19 +535,23 @@ if __name__ == "__main__":
 				# 								COMPARE DISTRIBUTIONS (WAIC)											#
 				#########################################################################################################
 				print("-->>>>>> MODEL SELECTION: WAIC")
-				my_waic = compare_waics([gamma_trace, lnorm_trace, norm_trace, weibull_trace, dexp_trace, dLN_trace], 
-										['Gam', 'LN', 'N', 'Wei', 'dExp', 'dLN'])
+				my_waic = compare_waics(
+					[gamma_trace, lnorm_trace, norm_trace, weibull_trace, dexp_trace, dLN_trace],
+					['Gam', 'LN', 'N', 'Wei', 'dExp', 'dLN']
+				)
 				print(">>> Compare WAIC")
 				print(my_waic, end='\n')
 
-				dfwaic = az.compare(  # Identical to compare_waic() defined above. But it's convenient to use this for plotting the results
-					{'Gam': gamma_trace, 'LN': lnorm_trace, 'N': norm_trace, 'Wei': weibull_trace, 'dExp': dexp_trace, 'dLN': dLN_trace}, 
-					ic='WAIC', method='stacking', scale='deviance')
-				print(">>> PyMC3/Arviz")
-				print(dfwaic, end='\n\n')
+				# dfwaic = az.compare(  # Identical to compare_waic() defined above. But it's convenient to use this for plotting the results
+				# 	{'Gam': gamma_trace, 'LN': lnorm_trace, 'N': norm_trace, 'Wei': weibull_trace, 'dExp': dexp_trace, 'dLN': dLN_trace},
+				# 	ic='WAIC', method='stacking', scale='deviance'
+				# )
+				# print(">>> PyMC3/Arviz")
+				# print(dfwaic, end='\n\n')
 				plt.rcParams.update({'axes.titlesize': 12, 'axes.labelsize': 12,
 									'xtick.labelsize': 12, 'ytick.labelsize': 12})
-				az.plot_compare(dfwaic, textsize=16, ax=ax2[i])
+				# az.plot_compare(dfwaic, textsize=16, ax=ax2[i])
+				plot_waic(my_waic, ax2[i])
 				plt.rcParams.update({'axes.titlesize': rc['axes.titlesize'], 'axes.labelsize': rc['axes.labelsize'],
 									'xtick.labelsize': rc['xtick.labelsize'], 'ytick.labelsize': rc['ytick.labelsize']})
 			else:

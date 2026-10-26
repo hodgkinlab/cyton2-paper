@@ -1,11 +1,11 @@
 """
-Last edit: 16-May-2021
+Last edit: 26-October-2026
 
 Process filming data for B (B-exp1, B-exp2) and CD8+ T cells (IL-2, T-exp1, T-exp2)
 [Output] Fig2 in the main article; FigS1, FigS2, FigS3 in the Supplementary Material
 """
 import sys, os, itertools
-os.environ['MKL_NUM_THREADS'] = "1"  # pymc3 MVN uses numpy to calculate correlation coefficient, which by default uses all available cores
+os.environ['MKL_NUM_THREADS'] = "1"  # pymc MVN uses numpy to calculate correlation coefficient, which by default uses all available cores
 os.environ['OMP_NUM_THREADS'] = "1"  # both are required to limit number of threads used by numpy
 import numpy as np
 import pandas as pd
@@ -18,30 +18,27 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import scipy as sp
 import scipy.stats as sps
-import arviz as az
-import pymc3 as pm
-import theano as TT
-import theano.tensor as T
+import pymc as pm
+import pytensor as pyt
+import pytensor.tensor as pt
 from _func import parse_data, filter_data, rank_mean_fam, save_dataframes, save_cc_times
 
 ## Check library versions
 try:
-	assert(pm.__version__=='3.9.3')
-	assert(TT.__version__=='1.0.5')
-	assert(az.__version__=='0.11.0')
-	assert(sns.__version__=='0.10.1')
+	assert(pm.__version__=='6.3.2')
+	assert(pyt.__version__=='3.3.4')
+	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
-	print("[VersionError] Please check if the following versions of PyMC3, Theano, Arviz, seaborn libraries are installed:")
-	print("pymc3==3.9.3")
-	print("Theano==1.0.5")
-	print("arviz==0.11.0")
-	print("seaborn==0.10.1")
+	print("[VersionError] Please check if the following versions of PyMC, PyTensor and Seaborn libraries are installed:")
+	print("pymc==6.3.2")
+	print("pytensor==3.3.4")
+	print("seaborn==0.13.2")
 	sys.exit()
 
 # GLOBAL PLOT SETTINGS
 rc = {
 	'figure.figsize': (8, 6),
-	'font.size': 16, 
+	'font.size': 16,
 	'axes.titlesize': 16, 'axes.labelsize': 16,
 	'xtick.labelsize': 16, 'ytick.labelsize': 16,
 	'legend.fontsize': 16, 'legend.title_fontsize': None,
@@ -65,11 +62,11 @@ artf_aggre_1U = {1.: '1U IL-2'}
 artf_aggre_3U = {2.: '3U IL-2'}
 artf_aggre_10U = {3.: '10U IL-2'}
 cond_labs = {
-	'b_cpg/cpg3': bcpg_cpg3, 
-	'b_cpg/cpg4': bcpg_cpg4, 
-	't_il2/20140121': til2_20140121, 
-	't_il2/20131218': til2_20131218, 
-	't_misc/20140325': tmisc_20140325, 
+	'b_cpg/cpg3': bcpg_cpg3,
+	'b_cpg/cpg4': bcpg_cpg4,
+	't_il2/20140121': til2_20140121,
+	't_il2/20131218': til2_20131218,
+	't_misc/20140325': tmisc_20140325,
 	't_misc/20140211': tmisc_20140211,
 	'aggre_1U': artf_aggre_1U,
 	'aggre_3U': artf_aggre_3U,
@@ -80,7 +77,7 @@ cond_labs = {
 def plot_collapse(df_exp, m_df, exps, flag_all=True):
 	def flip(items, ncol):
 		return itertools.chain(*[items[i::ncol] for i in range(ncol)])
-	
+
 	cp = sns.color_palette(n_colors=8)
 	for exp in exps:
 		col = ['gold', 'lightgreen', 'deepskyblue', 'orchid', 'tan']
@@ -117,7 +114,7 @@ def plot_collapse(df_exp, m_df, exps, flag_all=True):
 				if igen==0:
 					label_div = r"$T_{div}^0$"
 				else:
-					label_div = f"$\Sigma_{{k=0}}^{{g={igen}}} T_{{div}}^k$"
+					label_div = rf"$\Sigma_{{k=0}}^{{g={igen}}} T_{{div}}^k$"
 				ax.scatter(df.iloc[i][f't_div_{igen}'], y+1, c=color, marker='o', s=20, lw=0.7, edgecolor='k', label=label_div if y==0 else "")
 				ax.scatter(df.iloc[i][f't_death_{igen}'], y+1, c=color, marker='X', s=20, lw=0.5, edgecolor=None, label=f"$T_{{die}}^{igen}$" if y==0 else "")
 		handles, labels = ax.get_legend_handles_labels()
@@ -175,7 +172,7 @@ def plot_cascade(df_exp, exps):
 		ranked_clone = [ranked_clone[index] for index in sorted(indices)]
 
 		return df, ranked_clone
-		
+
 	cp = sns.color_palette(n_colors=8)  # fixed colors for generation
 	for exp in exps:
 		exp_lab = exp.replace('/', '_')
@@ -193,7 +190,7 @@ def plot_cascade(df_exp, exps):
 			for uc in unique_clone:
 				clone = data[data['clone'] == uc]
 				max_gen = int(max(clone['gen']))
-				
+
 				## Determine complete tree by number of cells observed in each clone
 				true_false_table = []
 				for igen in range(max_gen+1):
@@ -203,7 +200,7 @@ def plot_cascade(df_exp, exps):
 				true_false_table = np.array(true_false_table)
 				if np.all(true_false_table): complete.append(uc)
 				else: frayed.append(uc)
-				
+
 				## Get times
 				lost_times = np.array(clone['t_loss'])
 				death_times = np.array(clone['t_death'])
@@ -214,7 +211,7 @@ def plot_cascade(df_exp, exps):
 				max_death_time = np.nanmax(death_times)
 				max_div_time = np.nanmax(div_times)
 
-				## FILTER RULE 
+				## FILTER RULE
 				# 1. At lesat divided once
 				# 2. Clones whose last event is death, not division or lost
 				if (number_cells > 1) and \
@@ -243,7 +240,7 @@ def plot_cascade(df_exp, exps):
 
 				if number_cells == 1:
 					not_divided.append(uc)
-				
+
 				if (number_lost_cells > 0) and (np.nanmax([max_lost_time, max_death_time, max_div_time]) == max_lost_time):
 					incomplete.append(uc)
 
@@ -403,46 +400,46 @@ def plot_cascade(df_exp, exps):
 				c_df_die['gen'] = c_df_die['gen'].astype(int)
 
 				for iax, ax in enumerate([axS1, axS2]):
-					sns.stripplot(x='clone', 
-								  y='tdiv0', 
-								  data=df_tdiv0, 
-								  order=ranked_tdiv0, 
-								  palette=cp[:1], 
-								  label="0", 
+					sns.stripplot(x='clone',
+								  y='tdiv0',
+								  data=df_tdiv0,
+								  order=ranked_tdiv0,
+								  palette=cp[:1],
+								  label="0",
 								  ax=ax[0][0])
 					if len(df_tdiv["gen"]) > 0:
-						sns.stripplot(x='clone', 
-									  y='tdiv', 
-									  hue='gen', 
-									  data=df_tdiv, 
-									  order=ranked_avg_tdiv, 
-									  palette=cp[tdiv_min_gen:], 
-									  zorder=1, 
+						sns.stripplot(x='clone',
+									  y='tdiv',
+									  hue='gen',
+									  data=df_tdiv,
+									  order=ranked_avg_tdiv,
+									  palette=cp[tdiv_min_gen:],
+									  zorder=1,
 									  ax=ax[0][1])
 						ax[0][1].annotate(f"Avg. CV: {df_avg_tdiv['cv_tdiv'].mean()*100:.1f}%", xy=(0.02, 1.0), xycoords="axes fraction", weight='bold')
-					else: 
+					else:
 						ax[0][1].annotate("NA", xy=(0.45, 0.5), xycoords='axes fraction', weight='bold', fontsize=24)
 						ax[0][1].set_xticklabels([])
 						ax[0][1].set_yticklabels([])
-					sns.stripplot(x='clone', 
-								  y='t_birth', 
-								  hue='gen', 
-								  data=c_df_tld, 
-								  order=ranked_avg_tld, 
-								  palette=cp[tld_min_gen:], 
-								  jitter=True, 
-								  zorder=1, 
+					sns.stripplot(x='clone',
+								  y='t_birth',
+								  hue='gen',
+								  data=c_df_tld,
+								  order=ranked_avg_tld,
+								  palette=cp[tld_min_gen:],
+								  jitter=True,
+								  zorder=1,
 								  ax=ax[1][0])
 					ax[1][0].annotate(f"Avg. CV: {df_avg_tld['cv_tld'].mean()*100:.1f}%", xy=(0.02, 1.0), xycoords="axes fraction", weight='bold')
-					sns.stripplot(x='clone', 
-								  y='t_death', 
-								  hue='gen', 
-								  data=c_df_die, 
-								  marker='X', 
-								  order=ranked_avg_tdie, 
-								  palette=cp[die_min_gen:], 
-								  jitter=True, 
-								  zorder=1, 
+					sns.stripplot(x='clone',
+								  y='t_death',
+								  hue='gen',
+								  data=c_df_die,
+								  marker='X',
+								  order=ranked_avg_tdie,
+								  palette=cp[die_min_gen:],
+								  jitter=True,
+								  zorder=1,
 								  ax=ax[1][1])
 					ax[1][1].annotate(f"Avg. CV: {df_avg_tdie['cv_tdie'].mean()*100:.1f}%", xy=(0.02, 1.0), xycoords="axes fraction", weight='bold')
 
@@ -486,7 +483,7 @@ def plot_cascade(df_exp, exps):
 					h0, l0 = ax[0][0].get_legend_handles_labels()
 					h1, l1 = ax[1][1].get_legend_handles_labels()
 					leg = ax[0][0].legend(loc='lower left', handles=list(np.append(h0[:1], h1)), labels=list(np.append(l0[:1], l1)), ncol=max_gen+1, frameon=True, columnspacing=1, handletextpad=0.1, fontsize=16)
-					for lh in leg.legendHandles:
+					for lh in leg.legend_handles:
 						lh._sizes = [40]
 					leg.set_title("Generation", prop = {'size': 16})
 					ax[1][1].legend_.remove()
@@ -504,7 +501,7 @@ def plot_example_family_and_collapsed_clone(df_exp, exps):
 		conditions = np.unique(df_exp[exp]['stim'])
 		if exp in ["t_il2/20140121", "t_il2/20131218"]:
 			continue
-		
+
 		## Location to save
 		save_path = "./out/Fig2-1-clones/" + exp_lab.replace('/','_')
 		if not os.path.exists(save_path): os.mkdir(save_path)
@@ -522,7 +519,7 @@ def plot_example_family_and_collapsed_clone(df_exp, exps):
 			filtered = []  # final decision: complete + frayed families whose death is the last event (i.e. remove End of Movie families)
 			for uc in unique_clone:
 				clone = data[data['clone'] == uc]
-				
+
 				## Get times
 				lost_times = np.array(clone['t_loss'])
 				death_times = np.array(clone['t_death'])
@@ -533,14 +530,14 @@ def plot_example_family_and_collapsed_clone(df_exp, exps):
 				max_death_time = np.nanmax(death_times)
 				max_div_time = np.nanmax(div_times)
 
-				## FILTER RULE 
+				## FILTER RULE
 				# 1. At lesat divided once
 				# 2. Clones whose last event is death, not division or lost
 				if (number_cells > 1) and \
 					(number_lost_cells > 0 and max_death_time > max_lost_time) or \
 					(number_lost_cells == 0 and max_death_time > max_div_time):
 					filtered.append(uc)
-			
+
 			def _plot_fam(clone, rel, ax, y=0, ystep=1):
 				cell = clone[clone['relation'] == rel]
 				if cell.empty:
@@ -559,7 +556,7 @@ def plot_example_family_and_collapsed_clone(df_exp, exps):
 						xRight = cell['t_loss']
 
 					ax.plot([xLeft, xRight], [y, y], lw=2, c=color)
-				
+
 					yTop = y + ystep
 					yBtm = y - ystep
 					if fate not in ['died', 'lost']:
@@ -620,7 +617,7 @@ def plot_example_family_and_collapsed_clone(df_exp, exps):
 				_ypos = np.ones(shape=mgen-1)
 
 				tdivs = clone[(clone.fate=='divided') & (clone.gen>0)].lifetime.to_numpy()  # average subsequent division time
-				if len(tdivs) > 0: 
+				if len(tdivs) > 0:
 					avg_tdiv = np.nanmean(tdivs)
 				else:
 					avg_tdiv = "NA"
@@ -644,11 +641,11 @@ def plot_example_family_and_collapsed_clone(df_exp, exps):
 				axes[1].axvline(tdiv0, ls=':', c='blue', zorder=-1)
 				if avg_tdiv == "NA":
 					# axes[1].scatter(all_tdivs, _ypos, marker='o', ec='k', c='navy', zorder=10, label=f"$t_{{div}}^{{k\geq1}}=$NA")
-					axes[1].annotate(r"$\rightarrow$" + f"$t_{{div}}^{{k\geq1}}=$NA",
+					axes[1].annotate(r"$\rightarrow$" + rf"$t_{{div}}^{{k\geq1}}=$NA",
 									 xy=(tdiv0+1, 0.65), xycoords=('data', 'axes fraction'), fontsize='large')
 				else:
 					# axes[1].scatter(all_tdivs, _ypos, marker='o', ec='k', c='navy', zorder=10, label=f"$t_{{div}}^{{k\geq1}}={avg_tdiv:.2f}$h")
-					axes[1].annotate(r"$\rightarrow$" + f"$t_{{div}}^{{k\geq1}}={avg_tdiv:.2f}$h",
+					axes[1].annotate(r"$\rightarrow$" + rf"$t_{{div}}^{{k\geq1}}={avg_tdiv:.2f}$h",
 									 xy=(tdiv0+1, 0.65), xycoords=('data', 'axes fraction'), fontsize='large')
 				axes[1].scatter(avg_tld, 1, marker='o', ec='k', c='forestgreen', zorder=10, label=f'$t_{{ld}} = {avg_tld:.2f}$h')
 				axes[1].axvline(avg_tld, ls=':', c='forestgreen', zorder=-1)
@@ -675,33 +672,45 @@ def corr(df_exp, exps):
 		ax = plt.gca()
 		kws['color'] = next(colors)
 		ax.set_title(f"{next(titles)}", color=kws['color'], fontsize=16)
+		x = np.asarray(x, dtype=float)
+		x = x[~np.isnan(x)]  # drop NaN (e.g. clones with no divisions beyond gen 0)
 		if len(x) > 0:
-			bin_list = np.arange(start=0, stop=np.nanmax(x)+1, step=1)
-			sns.distplot(x, bins=bin_list, kde=False, norm_hist=True, color=kws['color'], ax=ax)
+			bin_list = np.arange(start=0, stop=np.max(x)+1, step=1)
+			sns.histplot(x, bins=bin_list, stat="density", color=kws['color'], alpha=0.4, linewidth=0, ax=ax)
 			ax.annotate(f"$N$ = {len(x)}", xy=(0.02, 0.88), xycoords=ax.transAxes, color=kws['color'], fontsize=16)
 		else:
-			sns.distplot(x, kde=False, norm_hist=True, color=kws['color'], ax=ax)
 			ax.annotate("NA", xy=(0.02, 0.88), xycoords=ax.transAxes, color=kws['color'], fontsize=16)
 		ax.set_xlim(left=0)
 
-	def scatter(x, y, **kws):
-		def _covariance(sigma, rho):
-			C = T.fill_diagonal(T.alloc(rho, 2, 2), 1.)
-			S = T.diag(sigma)
-			return S.dot(C).dot(S)
+	def _covariance(sigma, rho):
+		C = pt.fill_diagonal(pt.alloc(rho, 2, 2), 1.)
+		S = pt.diag(sigma)
+		return S.dot(C).dot(S)
 
+	def _hdi(samples, hdi_prob=0.95):
+		# Same algorithm ArviZ 0.11 used for az.hdi on a 1-D array (narrowest interval containing hdi_prob of the draws)
+		ary = np.sort(np.asarray(samples).flatten())
+		n = len(ary)
+		interval_idx_inc = int(np.floor(hdi_prob * n))
+		n_intervals = n - interval_idx_inc
+		interval_width = np.subtract(ary[interval_idx_inc:], ary[:n_intervals], dtype=np.float64)
+		min_idx = np.argmin(interval_width)
+		return np.array([ary[min_idx], ary[min_idx + interval_idx_inc]])
+
+	def scatter(x, y, **kws):
 		print(f'------------------------ BEGIN ({x.name}, {y.name}) ------------------------')
 		ax = plt.gca()
 		ax.spines['top'].set_visible(True)
 		ax.spines['right'].set_visible(True)
 
 		### SET ITERATION AND TUNING NUMBERS
-		niter, ntune = 100000, 10000
-		nchain = ncore = 5
-		if len(x) > 2 and len(y) > 2:
-			data = np.array([x, y]).T
-			data = data[~np.isnan(data).any(axis=1)]  # remove nan
-			n, _ = np.shape(data)
+		niter, ntune = 1_000_000, 100_000
+		nchain = ncore = 6
+
+		data = np.array([x, y], dtype=float).T
+		data = data[~np.isnan(data).any(axis=1)]  # remove nan
+		n = data.shape[0]
+		if n > 2:
 			with pm.Model() as model:
 				## Multivariate normal
 				mu = pm.Uniform('mu', lower=1E-6, upper=1E3, shape=2)
@@ -709,18 +718,37 @@ def corr(df_exp, exps):
 				rho = pm.Uniform('rho', lower=-1, upper=1)
 				cov = pm.Deterministic('cov', _covariance(sigma, rho))
 				mvn = pm.MvNormal('mvn', mu=mu, cov=cov, observed=data)
-				trace = pm.sample(draws=niter, 
-								  tune=ntune, 
-								  chains=nchain, 
-								  cores=ncore,
-								  random_seed=57323343,
-								  target_accept=0.95, 
-								  init='jitter+adapt_diag')
-			summary = pm.summary(trace)
+				trace = pm.sample(
+					draws=niter,
+					tune=ntune,
+					chains=nchain,
+					cores=ncore,
+
+					## PyMC 6 switches to nutpie if installed, which ignores init/target_accept settings below
+					nuts_sampler='nutpie',
+					progressbar="split+stats",
+					random_seed=57323343,
+
+					## Uncomment to use original NUTS sampler
+					# nuts_sampler='pymc',
+					# target_accept=0.95,
+					# init='jitter+adapt_diag',
+					# mp_ctx="forkserver"
+				)
+			summary = pm.stats.summary(trace)
+
+			# Flatten posterior over chains & draws -> same layout as the old pymc3 MultiTrace trace['var']
+			post = trace['posterior']
+			trace = {
+				'mu': post['mu'].values.reshape(-1, 2),
+				'cov': post['cov'].values.reshape(-1, 2, 2),
+				'rho': post['rho'].values.reshape(-1),
+			}
 
 			mu_post = trace['mu'].mean(axis=0)
 			cov_post = trace['cov'].mean(axis=0)
 			var_post, u_post = np.linalg.eig(cov_post)
+			var_post, u_post = var_post.real, u_post.real
 			angle_post = np.degrees(np.arctan2(*u_post[:,0][::-1]))
 
 			## 95% Credible range
@@ -742,7 +770,8 @@ def corr(df_exp, exps):
 			ax.add_artist(e_post3)
 
 			rho_post = trace['rho'].mean(axis=0)
-			hpd = pm.stats.hpd(trace['rho'], alpha=0.05)
+			# hpd = pm.stats.hpd(trace['rho'], alpha=0.05)
+			hpd = _hdi(trace['rho'], hdi_prob=0.95)
 			ax.annotate(r"$\rho$" + f" = {rho_post:.2f} [{hpd[0]:.2f}, {hpd[1]:.2f}]", xy=(0.02, 0.05), xycoords=ax.transAxes, fontsize=16)
 
 			## LOCATION OF MEANS
@@ -768,33 +797,23 @@ def corr(df_exp, exps):
 			print(f"    Estimate from posterior: {1/BayesFactor01:.5f} ({BayesFactor01:.5f})")
 			print(f"    Approximate Jeffreys   : {BayesFactor_approx:.5f} ({1/BayesFactor_approx:.5f})")
 			print(f"    Exact solution         : {BayesFactor_exact:.5f} ({1/BayesFactor_exact:.5f})\n")
-			if BayesFactor_exact > 1:  # BF10: Favours the alternative hypothesis (rho != 0)
-				if BayesFactor_exact == 1.:
-					string = r"BF$_{10}$" + f" = {BayesFactor_exact:.2f}"; color = "#000000"
-				elif 1 < BayesFactor_exact < 3:
-					string = r"BF$_{10}$" + f" = {BayesFactor_exact:.2f}"; color = "#000000"
-				elif 3 < BayesFactor_exact < 10:
-					string = r"BF$_{10}$" + f" = {BayesFactor_exact:.2f}"; color = "#400000"
-				elif 10 < BayesFactor_exact < 30:
-					string = r"BF$_{10}$" + f" = {BayesFactor_exact:.2f}"; color = "#800000"
-				elif 30 < BayesFactor_exact < 100:
-					string = r"BF$_{10}$" + f" = {BayesFactor_exact:.2f}"; color = "#BF0000"
-				elif BayesFactor_exact > 100:
-					string = r"BF$_{10}$" + f" > 100"; color = "#FF0000"
+
+			## Evidence categories (Jeffreys/Lee & Wagenmakers): upper bounds are inclusive
+			bf10_colors = ["#000000", "#400000", "#800000", "#BF0000", "#FF0000"]  # favours rho != 0
+			bf01_colors = ["#000000", "#000080", "#061D95", "#0D3AA9", "#1974D2"]  # favours rho = 0
+			def _bf_label(bf, sub, colors):
+				if bf > 100:
+					return r"BF$_{" + sub + r"}$" + " > 100", colors[4]
+				idx = 0 if bf <= 3 else 1 if bf <= 10 else 2 if bf <= 30 else 3
+				return r"BF$_{" + sub + r"}$" + f" = {bf:.2f}", colors[idx]
+
+			if np.isnan(BayesFactor_exact):  # e.g. constant variable -> undefined correlation
+				string, color = r"BF$_{10}$ = NA", "#000000"
+			elif BayesFactor_exact >= 1:  # BF10: Favours the alternative hypothesis (rho != 0)
+				string, color = _bf_label(BayesFactor_exact, "10", bf10_colors)
 			else:  # BF01: Favours the null hypothesis (rho = 0)
-				BayesFactor01_exact = 1/BayesFactor_exact
-				if BayesFactor01_exact == 1.:
-					string = r"BF$_{01}$" + f" = {BayesFactor01_exact:.2f}"; color = "#000000"
-				elif 1 < BayesFactor01_exact < 3:
-					string = r"BF$_{01}$" + f" = {BayesFactor01_exact:.2f}"; color = "#000000"
-				elif 3 < BayesFactor01_exact < 10:
-					string = r"BF$_{01}$" + f" = {BayesFactor01_exact:.2f}"; color = "#000080"
-				elif 10 < BayesFactor01_exact < 30:
-					string = r"BF$_{01}$" + f" = {BayesFactor01_exact:.2f}"; color = "#061D95"
-				elif 30 < BayesFactor01_exact < 100:
-					string = r"BF$_{01}$" + f" = {BayesFactor01_exact:.2f}"; color = "#0D3AA9"
-				elif BayesFactor01_exact > 100:
-					string = r"BF$_{01}$" + f" > 100"; color = "#1974D2"
+				BayesFactor01_exact = 1/BayesFactor_exact if BayesFactor_exact > 0 else np.inf
+				string, color = _bf_label(BayesFactor01_exact, "01", bf01_colors)
 			ax.annotate(string, xy=(0.02, 0.18), xycoords=ax.transAxes, color=color, fontsize=16)
 			print(summary, end='\n\n')
 		else:
@@ -812,11 +831,11 @@ def corr(df_exp, exps):
 		conds = np.unique(list(df_exp[exp].keys()))  # find unique conditions
 		for cond in conds:
 			print(f'======================== BEGIN {cond_labs[exp][cond]} ========================')
-			titles = iter([r'Time to first div ($T_{div}^0$)', r'Avg. sub div time ($T_{div}^{k\geq1}$)', 
+			titles = iter([r'Time to first div ($T_{div}^0$)', r'Avg. sub div time ($T_{div}^{k\geq1}$)',
 							r'Time to last div ($T_{ld}$)', r'Time to death ($T_{die}$)'])
 			colors = iter(['blue', 'orange', 'green', 'red'])
 
-			df = df_exp[exp][cond].copy() 
+			df = df_exp[exp][cond].copy()
 
 			CONDS = []; CONDS.append(cond)
 			TIME_TO_FIRST_DIV = []
@@ -846,17 +865,17 @@ def corr(df_exp, exps):
 
 			df_pair = pd.DataFrame({
 				"$T_{div}^0$": TIME_TO_FIRST_DIV,
-				"$T_{div}^{k\geq1}$": AVG_SUB_DIV,
+				r"$T_{div}^{k\geq1}$": AVG_SUB_DIV,
 				"$T_{ld}$": TIME_TO_LAST_DIV,
 				"$T_{die}$": TIME_TO_DEATH
 			})
 			plt.rcParams.update({'axes.titlesize': 22, 'axes.labelsize': 22})
-			g = sns.pairplot(df_pair, height=1.5, corner=True, diag_kind='None', 
+			g = sns.pairplot(df_pair, height=1.5, corner=True, diag_kind='None',
 							 plot_kws={'s': 22, 'fc': "grey", 'ec': 'k', 'linewidth': 1})
 			g.map_diag(dist)
 			g.map_lower(scatter)
 			g.fig.set_size_inches(12, 9)
-			plt.rcParams.update({'axes.titlesize': rc['axes.titlesize'], 
+			plt.rcParams.update({'axes.titlesize': rc['axes.titlesize'],
 								'ytick.labelsize': rc['ytick.labelsize']})
 
 			## Add Bayes Factor interpretation scale
@@ -950,7 +969,7 @@ if __name__ == "__main__":
 	print("20140121-3U: #clones", len(np.unique(b3U['clone'])))
 	# relabel clone id for the first df
 	a3U = rename_clone(-1, a3U)
-	b3U = rename_clone(max(a3U['clone']), b3U)  # update the clone label	
+	b3U = rename_clone(max(a3U['clone']), b3U)  # update the clone label
 	aggre_3U = pd.concat([a3U, b3U]).reset_index(drop=True)
 	aggre_3U['stim'] = 2.0
 	concat2 = aggre_3U.copy()
@@ -986,7 +1005,7 @@ if __name__ == "__main__":
 			df = concat[concat['stim']==cond]  # select all data == cond
 			unique_clone = np.unique(df['clone'])
 			n_fams = len(unique_clone)
-			
+
 			max_gen = int(max(df['gen']))
 			collapse = {'clone': [], 'stim': [cond]*n_fams}
 			for igen in range(max_gen+1):
