@@ -1,5 +1,5 @@
 """
-Last edit: 16-May-2021
+Last edit: 26-October-2023
 
 Analyse model error with SH1.119 B cell data (9 time points, 9 replicates)
 (Scenario 1) RMSE of model fits from removing the time points
@@ -30,10 +30,10 @@ from src.model import Cyton2Model
 
 ## Check library version
 try:
-	assert(sns.__version__=='0.10.1')
+	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
 	print("[VersionError] Please check if the following version of seaborn library is installed:")
-	print("seaborn==0.10.1")
+	print("seaborn==0.13.2")
 	sys.exit()
 
 rng = np.random.RandomState(531236413)
@@ -284,7 +284,7 @@ if __name__ == "__main__":
 		label_group_bar_table(ax1[1], df_fits)
 		ax1[1].set_xlabel("Position of removed time points")
 		ax1[1].spines['top'].set_visible(True)
-		ax1[1].xaxis.set_label_position('top') 
+		ax1[1].xaxis.set_label_position('top')
 		ax1[1].xaxis.tick_top()
 		ax1[1].grid(True, linestyle=':')
 		fig1.text(0.5, 0.02, "Total number of removed time points", ha='center', va='center')
@@ -368,7 +368,7 @@ if __name__ == "__main__":
 			embed_plot(e2, exs[1], True, 'blue')
 			ax1[1].axvline(x=idx[1], color='blue', ls=':', zorder=1)
 			ax1[1].get_xticklabels()[idx[1]].set_color('blue')
-		
+
 		fig1.tight_layout(rect=(0, 0, 1, 1))
 		fig1.subplots_adjust(wspace=0.01, hspace=0)
 
@@ -527,7 +527,7 @@ if __name__ == "__main__":
 				ax1[0].errorbar(hts, np.transpose(df['cgens']['avg'][icnd])[igen], yerr=np.transpose(df['cgens']['sem'][icnd])[igen], color=cp[igen], fmt='.', ms=9)
 				ax1[0].plot(times, ext_cells_per_gen[igen], c=cp[igen], label=f"Gen {igen}")
 				ax1[0].fill_between(times, conf['ext_cells_per_gen'][0][igen], conf['ext_cells_per_gen'][1][igen], fc=cp[igen], ec=None, alpha=0.5)
-			handles, labels = ax1[0].get_legend_handles_labels() 
+			handles, labels = ax1[0].get_legend_handles_labels()
 			leg = ax1[0].legend(handles[2:], labels[2:], markerscale=1.2, columnspacing=0.5, handletextpad=0.2,  fontsize=14, frameon=False)
 			leg.set_title("Model", prop = {'size': 14})
 		elif rep == 3:
@@ -535,7 +535,7 @@ if __name__ == "__main__":
 				ax1[0].errorbar(hts, np.transpose(df['cgens']['avg'][icnd])[igen], yerr=np.transpose(df['cgens']['sem'][icnd])[igen], color=cp[igen], fmt='.', ms=9, label=f"Gen {igen}")
 				ax1[0].plot(times, ext_cells_per_gen[igen], c=cp[igen])
 				ax1[0].fill_between(times, conf['ext_cells_per_gen'][0][igen], conf['ext_cells_per_gen'][1][igen], fc=cp[igen], ec=None, alpha=0.5)
-			handles, labels = ax1[0].get_legend_handles_labels() 
+			handles, labels = ax1[0].get_legend_handles_labels()
 			leg = ax1[0].legend(handles[:2] + handles[3:], labels[:2] + labels[3:], fontsize=14, columnspacing=1, handletextpad=0.1, frameon=False)
 			leg.set_title("Data", prop = {'size': 14})
 		else:
@@ -587,7 +587,7 @@ if __name__ == "__main__":
 	for i, rep in enumerate(reps):
 		select1 = [sheet for sheet in sheets if f"pars_{rep}reps" == sheet]
 		select2 = [sheet for sheet in sheets if f"boot_{rep}reps" == sheet]
-		
+
 		fit_pars = df_fits[select1[0]]
 		fit_boots = df_fits[select2[0]]
 		fit_boots.drop('algo', axis=1, inplace=True)
@@ -625,7 +625,7 @@ if __name__ == "__main__":
 	ax1.set_ylabel(f"PC2 ({(out['explained_var'][1]-out['explained_var'][0])*100:.1f}% explained variance)", fontsize=16)
 
 	## Arrows variables
-	y, topfeat, n_feat = mpca._fig_preprocessing(y=None, n_feat=7, d3=False)
+	y, topfeat, n_feat = mpca._fig_preprocessing(labels=None, n_feat=7, d3=False)
 	coeff = out['loadings'].iloc[0:n_feat, :]
 	mean_x = np.mean(out['PC'].iloc[:,0].values)
 	mean_y = np.mean(out['PC'].iloc[:,1].values)
@@ -662,7 +662,7 @@ if __name__ == "__main__":
 	coord = out['loadings'].multiply(np.sqrt(eigv), axis=0)  # get coordinates of variables; loading = coord / sqrt(eigv)
 	cos2 = coord * coord
 	contrib = (cos2*100).multiply(1/cos2.sum(axis=1), axis=0)
-	
+
 
 	print("> Linear correlation (or coordinates)")
 	tmp_df = coord.rename(columns={
@@ -672,7 +672,7 @@ if __name__ == "__main__":
 
 	print()
 	print()
-	
+
 	print("> Cos2 (i.e. squared coordinates)")
 	tmp_df = cos2.rename(columns={
 		'$m_{div}^0$': 'mDiv0', '$s_{div}^0$': 'sDiv0', '$m_{DD}$': 'mDD', '$s_{DD}$': 'sDD', '$m_{die}$': 'mDie', '$s_{die}$': 'sDie', '$m$': 'm'
@@ -698,7 +698,7 @@ if __name__ == "__main__":
 						xy=(rect.get_x() + rect.get_width() / 2, height),
 						xytext=(0, 3),  # 3 points vertical offset
 						textcoords="offset points",
-						ha='center', va='bottom', fontsize=12)		
+						ha='center', va='bottom', fontsize=12)
 	figg, axx = plt.subplots(ncols=2, figsize=(8,6), sharey=True)
 	rects1 = axx[0].bar(pc1_contrib.index, pc1_contrib.to_numpy())
 	axx[0].plot(feats, pc1_contrib.to_numpy(), 'ko-')
@@ -847,13 +847,13 @@ if __name__ == "__main__":
 
 	fig3, ax3 = plt.subplots(nrows=2, ncols=2, figsize=(12,8))
 	ax3[0,0].set_title("Median of the lognormal distribution")
-	ax3[0,0].errorbar(stats.index, stats['mDiv0']['variation'], 
+	ax3[0,0].errorbar(stats.index, stats['mDiv0']['variation'],
 						yerr=[stats['mDiv0']['variation']-quants.loc[idx[:,0.025], :]['mDiv0']['variation'], quants.loc[idx[:,0.975], :]['mDiv0']['variation']-stats['mDiv0']['variation']], fmt='o-', ms=6, color='b', label=r"$T_{div}^0$")
-	ax3[0,0].errorbar(stats.index, stats['mDD']['variation'], 
+	ax3[0,0].errorbar(stats.index, stats['mDD']['variation'],
 						yerr=[stats['mDD']['variation']-quants.loc[idx[:,0.025], :]['mDD']['variation'], quants.loc[idx[:,0.975], :]['mDD']['variation']-stats['mDD']['variation']], fmt='o-', ms=6, color='g', label=r"$T_{dd}$")
-	ax3[0,0].errorbar(stats.index, stats['mDie']['variation'], 
+	ax3[0,0].errorbar(stats.index, stats['mDie']['variation'],
 						yerr=[stats['mDie']['variation']-quants.loc[idx[:,0.025], :]['mDie']['variation'], quants.loc[idx[:,0.975], :]['mDie']['variation']-stats['mDie']['variation']], fmt='o-', ms=6, color='r', label=r"$T_{die}$")
-	ax3[0,0].errorbar(stats.index, stats['m']['variation'], 
+	ax3[0,0].errorbar(stats.index, stats['m']['variation'],
 						yerr=[stats['m']['variation']-quants.loc[idx[:,0.025], :]['m']['variation'], quants.loc[idx[:,0.975], :]['m']['variation']-stats['m']['variation']], fmt='o-', ms=6, color='navy', label=r"$m$")
 	ax3[0,0].xaxis.set_major_locator(MaxNLocator(integer=True))
 	ax3[0,0].set_ylabel("CV", fontsize=20)
@@ -863,13 +863,13 @@ if __name__ == "__main__":
 	ax3[0,0].legend()
 
 	ax3[1,0].axhline(0, ls='--', c='k')
-	ax3[1,0].errorbar(x[:-1], np.diff(stats['mDiv0']['variation']), 
+	ax3[1,0].errorbar(x[:-1], np.diff(stats['mDiv0']['variation']),
 						yerr=[np.diff(stats['mDiv0']['variation']-quants.loc[idx[:,0.025], :]['mDiv0']['variation']), np.diff(quants.loc[idx[:,0.975], :]['mDiv0']['variation']-stats['mDiv0']['variation'])], fmt='o-', ms=6, color='b', label=r"$T_{div}^0$")
-	ax3[1,0].errorbar(x[:-1], np.diff(stats['mDD']['variation']), 
+	ax3[1,0].errorbar(x[:-1], np.diff(stats['mDD']['variation']),
 						yerr=[np.diff(stats['mDD']['variation']-quants.loc[idx[:,0.025], :]['mDD']['variation']), np.diff(quants.loc[idx[:,0.975], :]['mDD']['variation']-stats['mDD']['variation'])], fmt='o-', ms=6, color='g', label=r"$T_{dd}$")
-	ax3[1,0].errorbar(x[:-1], np.diff(stats['mDie']['variation']), 
+	ax3[1,0].errorbar(x[:-1], np.diff(stats['mDie']['variation']),
 						yerr=[np.diff(stats['mDie']['variation']-quants.loc[idx[:,0.025], :]['mDie']['variation']), np.diff(quants.loc[idx[:,0.975], :]['mDie']['variation']-stats['mDie']['variation'])], fmt='o-', ms=6, color='r', label=r"$T_{die}$")
-	ax3[1,0].errorbar(x[:-1], np.diff(stats['m']['variation']), 
+	ax3[1,0].errorbar(x[:-1], np.diff(stats['m']['variation']),
 						yerr=[np.diff(stats['m']['variation']-quants.loc[idx[:,0.025], :]['m']['variation']), np.diff(quants.loc[idx[:,0.975], :]['m']['variation']-stats['m']['variation'])], fmt='o-', ms=6, color='navy', label=r"$m$")
 	ax3[1,0].xaxis.set_major_locator(MaxNLocator(integer=True))
 	ax3[1,0].set_ylabel(r"$\Delta$CV", fontsize=20)
@@ -877,11 +877,11 @@ if __name__ == "__main__":
 
 
 	ax3[0,1].set_title("Shape of the lognormal distribution")
-	ax3[0,1].errorbar(stats.index, stats['sDiv0']['variation'], 
+	ax3[0,1].errorbar(stats.index, stats['sDiv0']['variation'],
 						yerr=[stats['sDiv0']['variation']-quants.loc[idx[:,0.025], :]['sDiv0']['variation'], quants.loc[idx[:,0.975], :]['sDiv0']['variation']-stats['sDiv0']['variation']], fmt='o-', ms=6, color='b', label=r"$T_{div}^0$")
-	ax3[0,1].errorbar(stats.index, stats['sDD']['variation'], 
+	ax3[0,1].errorbar(stats.index, stats['sDD']['variation'],
 						yerr=[stats['sDD']['variation']-quants.loc[idx[:,0.025], :]['sDD']['variation'], quants.loc[idx[:,0.975], :]['sDD']['variation']-stats['sDD']['variation']], fmt='o-', ms=6, color='g', label=r"$T_{dd}$")
-	ax3[0,1].errorbar(stats.index, stats['sDie']['variation'], 
+	ax3[0,1].errorbar(stats.index, stats['sDie']['variation'],
 						yerr=[stats['sDie']['variation']-quants.loc[idx[:,0.025], :]['sDie']['variation'], quants.loc[idx[:,0.975], :]['sDie']['variation']-stats['sDie']['variation']], fmt='o-', ms=6, color='r', label=r"$T_{die}$")
 	ax3[0,1].xaxis.set_major_locator(MaxNLocator(integer=True))
 	ax3[0,1].set_xlabel("# Replicate", fontsize=20)
@@ -890,11 +890,11 @@ if __name__ == "__main__":
 	ax3[0,1].legend()
 
 	ax3[1,1].axhline(0, ls='--', c='k')
-	ax3[1,1].errorbar(x[:-1], np.diff(stats['sDiv0']['variation']), 
+	ax3[1,1].errorbar(x[:-1], np.diff(stats['sDiv0']['variation']),
 						yerr=[np.diff(stats['sDiv0']['variation']-quants.loc[idx[:,0.025], :]['sDiv0']['variation']), np.diff(quants.loc[idx[:,0.975], :]['sDiv0']['variation']-stats['sDiv0']['variation'])], fmt='o-', ms=6, color='b', label=r"$T_{div}^0$")
-	ax3[1,1].errorbar(x[:-1], np.diff(stats['sDD']['variation']), 
+	ax3[1,1].errorbar(x[:-1], np.diff(stats['sDD']['variation']),
 						yerr=[np.diff(stats['sDD']['variation']-quants.loc[idx[:,0.025], :]['sDD']['variation']), np.diff(quants.loc[idx[:,0.975], :]['sDD']['variation']-stats['sDD']['variation'])], fmt='o-', ms=6, color='g', label=r"$T_{dd}$")
-	ax3[1,1].errorbar(x[:-1], np.diff(stats['sDie']['variation']), 
+	ax3[1,1].errorbar(x[:-1], np.diff(stats['sDie']['variation']),
 						yerr=[np.diff(stats['sDie']['variation']-quants.loc[idx[:,0.025], :]['sDie']['variation']), np.diff(quants.loc[idx[:,0.975], :]['sDie']['variation']-stats['sDie']['variation'])], fmt='o-', ms=6, color='r', label=r"$T_{die}$")
 	ax3[1,1].xaxis.set_major_locator(MaxNLocator(integer=True))
 	ax3[1,1].set_xlabel(f"$\Delta$#Replicate", fontsize=20)

@@ -1,5 +1,5 @@
 """
-Last edit: 16-May-2021
+Last edit: 26-October-2023
 
 Scenario 1 of application of the Cyton2 model fitting CpG-stimulated B cell FACS data
 [Output] Data files (in excel format) for Fig5A1-3, Fig5B and FigS6 -> Run "Fig5-Plot.py" for generating the plots
@@ -21,10 +21,10 @@ rng = np.random.RandomState(seed=89907530)
 
 ## Check library version
 try:
-	assert(sns.__version__=='0.10.1')
+	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
 	print("[VersionError] Please check if the following version of seaborn library is installed:")
-	print("seaborn==0.10.1")
+	print("seaborn==0.13.2")
 	sys.exit()
 
 rc = {
@@ -81,7 +81,7 @@ def subsample(df, n):
 	return pd.DataFrame(new_df, index=df.index)
 
 def fit_reps(inputs):
-	key, df, reader, sl, lognorm = inputs
+	key, df, reader, sl, lognorm, pos = inputs
 	icnd = 0
 
 	hts = reader.harvested_times[icnd]
@@ -90,22 +90,22 @@ def fit_reps(inputs):
 
 	### ANALYSIS: ESTIMATE DIVISION PARAMETERS BY FITTING CYTON MODEL
 	pars = {  # Initial values
-			'mUns': 1000, 'sUns': 1E-3,  	# Unstimulated death time (NOT USED HERE)
-			'mDiv0': 30, 'sDiv0': 0.2,      # Time to first division
-			'mDD': 60, 'sDD': 0.3,    		# Time to division destiny
-			'mDie': 80, 'sDie': 0.4,		# Time to death
-			'm': 10, 'p': 1					# Subseqeunt division time & Activation probability (ASSUME ALL CELLS ACTIVATED)
+			'mUns': 100_000, 'sUns': 1E-10,  # Unstimulated death time (NOT USED HERE)
+			'mDiv0': 30, 'sDiv0': 0.2,       # Time to first division
+			'mDD': 60, 'sDD': 0.3,    		 # Time to division destiny
+			'mDie': 80, 'sDie': 0.4,		 # Time to death
+			'm': 10, 'p': 1					 # Subseqeunt division time & Activation probability (ASSUME ALL CELLS ACTIVATED)
 		}
 	bounds = {
 		'lb': {  # Lower bounds
-			'mUns': 1E-4, 'sUns': 1E-3,
-			'mDiv0': 1E-2, 'sDiv0': 1E-2,
-			'mDD': 1E-2, 'sDD': 1E-2,
-			'mDie': 1E-2, 'sDie': 1E-2,
+			'mUns': 1E-3, 'sUns': 1E-10,
+			'mDiv0': 1E-3, 'sDiv0': 1E-3,
+			'mDD': 1E-3, 'sDD': 1E-3,
+			'mDie': 1E-3, 'sDie': 1E-3,
 			'm': 5, 'p': 0
 		},
 		'ub': {  # Upper bounds
-			'mUns': 1000, 'sUns': 2,
+			'mUns': 100_000, 'sUns': 2,
 			'mDiv0': 500, 'sDiv0': 2,
 			'mDD': 500, 'sDD': 2,
 			'mDie': 500, 'sDie': 2,
@@ -155,13 +155,12 @@ def fit_reps(inputs):
 			for igen, cell in enumerate(rep):
 				all_x_gens.append(igen)
 				all_y_cells.append(cell)
-	all_x_gens = np.asfarray(all_x_gens)
-	all_y_cells = np.asfarray(all_y_cells)
+	all_x_gens = np.asarray(all_x_gens)
+	all_y_cells = np.asarray(all_y_cells)
 	all_Ndata = len(all_y_cells)
 	orig_N0 = df['cells']['avg'][icnd][0]
 	orig_model = Cyton2Model(hts, orig_N0, mgen, DT, nreps, lognorm)
 
-	pos = mp.current_process()._identity[0]-1  # For progress bar
 	tqdm_trange1 = tqdm.trange(ITER_BOOTS, leave=False, position=2*pos+1)
 	for b in tqdm_trange1:
 		sample_df = subsample(conv_df, sl)  # randomly sample replicates with replacement (select "sl" random samples per row independently)
@@ -188,8 +187,8 @@ def fit_reps(inputs):
 					init = False
 					avgN0 = np.array(row.dropna().values.tolist()).mean(axis=0).sum()
 		_hts = np.unique(_hts)
-		x_gens = np.asfarray(x_gens)
-		y_cells = np.asfarray(y_cells)
+		x_gens = np.asarray(x_gens)
+		y_cells = np.asarray(y_cells)
 
 		params = lmf.Parameters()
 		# LMFIT add parameter properties with tuples: (NAME, VALUE, VARY, MIN, MAX, EXPR, BRUTE_STEP)
@@ -253,7 +252,7 @@ def fit_reps(inputs):
 	boots = pd.DataFrame(boots).drop(['mse-in', 'mse-out', 'rmse-in', 'rmse-out'], axis=1)
 
 	## calculate average of parameters
-	means = boots.mean()
+	means = boots.mean(numeric_only=True)
 	mUns, sUns = means['mUns'], means['sUns']
 	mDiv0, sDiv0 = means['mDiv0'], means['sDiv0']
 	mDD, sDD = means['mDD'], means['sDD']
@@ -350,19 +349,22 @@ def fit_reps(inputs):
 		data={"mean": [mUns, sUns, mDiv0, sDiv0, mDD, sDD, mDie, sDie, m, p, N0],
 			"low95": [mUns-err_mUns[0], sUns-err_sUns[0], mDiv0-err_mDiv0[0], sDiv0-err_sDiv0[0], mDD-err_mDD[0], sDD-err_sDD[0], mDie-err_mDie[0], sDie-err_sDie[0], m-err_m[0], p-err_p[0], N0-tmp_err_N0[0]],
 			"high95": [err_mUns[1]-mUns, err_sUns[1]-sUns, err_mDiv0[1]-mDiv0, err_sDiv0[1]-sDiv0, err_mDD[1]-mDD, err_sDD[1]-sDD, err_mDie[1]-mDie, err_sDie[1]-sDie, err_m[1]-m, err_p[1]-p, tmp_err_N0[1]-N0],
-			"vary": np.append([params[p].vary for p in params], "False")}, 
-		index=["mUns", "sUns", "mDiv0", "sDiv0", "mDD", "sDD", "mDie", "sDie", "m", "p", "N0"]) 
-	
+			"vary": np.append([params[p].vary for p in params], "False")},
+		index=["mUns", "sUns", "mDiv0", "sDiv0", "mDD", "sDD", "mDie", "sDie", "m", "p", "N0"])
+
 	if lognorm:
 		excel_path = f"./out/_lognormal/indiv/{key}_result.xlsx"
 	else:
 		excel_path = f"./out/_normal/indiv/{key}_result.xlsx"
-	if os.path.isfile(excel_path): writer = pd.ExcelWriter(excel_path, engine='openpyxl', mode='a')
-	else: writer = pd.ExcelWriter(excel_path, engine='openpyxl', mode='w')
-	save_best_fit.to_excel(writer, sheet_name=f"pars_{sl}reps")
-	boots_all.to_excel(writer, sheet_name=f"boot_{sl}reps")
-	writer.save()
-	writer.close()
+
+	if os.path.isfile(excel_path):
+		with pd.ExcelWriter(excel_path, engine='openpyxl', mode='a') as writer:
+			save_best_fit.to_excel(writer, sheet_name=f"pars_{sl}reps")
+			boots_all.to_excel(writer, sheet_name=f"boot_{sl}reps")
+	else:
+		with pd.ExcelWriter(excel_path, engine='openpyxl', mode='w') as writer:
+			save_best_fit.to_excel(writer, sheet_name=f"pars_{sl}reps")
+			boots_all.to_excel(writer, sheet_name=f"boot_{sl}reps")
 
 	## Get extrapolation: 1. for given time range t \in [t0, tf]; 2. at harvested time points
 	model = Cyton2Model(hts, N0, mgen, DT, nreps, lognorm)
@@ -387,7 +389,7 @@ def fit_reps(inputs):
 	### FIG 1: SUMMARY PLOT
 	fig1, ax1 = plt.subplots(nrows=2, ncols=2, sharex=True)
 	fig1.suptitle(f"[{key}][{condition}][{sl} Reps] Cyton parameters, Total cohort and cell numbers")
-	
+
 	## PROBABILITY DISTRIBUTION FUNCTION
 	ax1[0,0].set_title(f"$t_{{div}}={m:.2f}h \pm_{{{m-err_m[0]:.2f}}}^{{{err_m[1]-m:.2f}}}$")
 	ax1[0,0].set_ylabel("Density")
@@ -445,7 +447,7 @@ def fit_reps(inputs):
 	ax1[0,1].yaxis.major.formatter._useMathText = True
 	ax1[0,1].legend(fontsize=9, frameon=True)
 
-	## TOTAL CELL NUMBERS 
+	## TOTAL CELL NUMBERS
 	ax1[1,1].set_title(f"Total cell number: $N_0 = {np.round(N0)}$")
 	ax1[1,1].set_ylabel("Cell number")
 	ax1[1,1].set_xlabel("Time (hour)")
@@ -518,7 +520,7 @@ def fit_reps(inputs):
 	fig2.subplots_adjust(wspace=0.05, hspace=0.15)
 
 
-	### FIG 3: DISTRIBUTION OF BOOTSTRAP SAMPLES 
+	### FIG 3: DISTRIBUTION OF BOOTSTRAP SAMPLES
 	alpha = (1. - RGS/100.)/2
 	# quantiles = boots[['mUns', 'sUns', 'mDiv0', 'sDiv0', 'mDD', 'sDD', 'mDie', 'sDie', 'm', 'p']].quantile([alpha, alpha + RGS/100.], numeric_only=True, interpolation='nearest')
 	# titles = ["$T_{uns}$", "$T_{uns}$", "$T_{div}^0$", "$T_{div}^0$", "$T_{dd}$", "$T_{dd}$", "$T_{die}$", "$T_{die}$", "$t_{div}$", "$p$"]
@@ -598,7 +600,7 @@ def fit_reps(inputs):
 	# 	ylab_Tdiv0 = "shape, $s$ ($T_{div}^0$)"; xlab_Tdiv0 = "median, $m$ ($T_{div}^0$)"
 	# 	ylab_Tdd = "shape, $s$ ($T_{dd}$)"; xlab_Tdd = "median, $m$ ($T_{dd}$)"
 	# 	ylab_Tdie = "shape, $s$ ($T_{die}$)"; xlab_Tdie = "median, $m$ ($T_{die}$)"
-	# else: 
+	# else:
 	# 	notat1, notat2 = "\mu", "\sigma"
 	# 	ylab_Tuns = "std, $\sigma$ ($T_{uns}$)"; xlab_Tuns = "mean, $\mu$ ($T_{uns}$)"
 	# 	ylab_Tdiv0 = "std, $\sigma$ ($T_{div}^0$)"; xlab_Tdiv0 = "mean, $\mu$ ($T_{div}^0$)"
@@ -665,7 +667,7 @@ def fit_reps(inputs):
 		ylab_Tdiv0 = "shape, $s$ ($T_{div}^0$)"; xlab_Tdiv0 = "median, $m$ ($T_{div}^0$)"
 		ylab_Tdd = "shape, $s$ ($T_{dd}$)"; xlab_Tdd = "median, $m$ ($T_{dd}$)"
 		ylab_Tdie = "shape, $s$ ($T_{die}$)"; xlab_Tdie = "median, $m$ ($T_{die}$)"
-	else: 
+	else:
 		notat1, notat2 = "\mu", "\sigma"
 		ylab_Tdiv0 = "std, $\sigma$ ($T_{div}^0$)"; xlab_Tdiv0 = "mean, $\mu$ ($T_{div}^0$)"
 		ylab_Tdd = "std, $\sigma$ ($T_{dd}$)"; xlab_Tdd = "mean, $\mu$ ($T_{dd}$)"
@@ -734,12 +736,13 @@ if __name__ == "__main__":
 	df = parse_data(PATH_TO_DATA, DATA)
 
 	## ANALYSE EFFECT OF REPLICATE NUMBER
-	inputs = []
+	pos, inputs = 0, []
 	data_slice = [1, 2, 3, 4, 5, 6, 7, 8, 9]  # number of replicates
 	for key in KEYS:
 		reader = df[key]['reader']
 		for sl in data_slice:
-			inputs.append((key, df[key], reader, sl, LOGNORM))
+			inputs.append((key, df[key], reader, sl, LOGNORM, pos))
+			pos += 1
 	tqdm.tqdm.set_lock(mp.RLock())  # for managing output contention
 	p = mp.Pool(initializer=tqdm.tqdm.set_lock, initargs=(tqdm.tqdm.get_lock(),))
 	with tqdm.tqdm(total=len(inputs), desc="Total", position=0) as pbar:
