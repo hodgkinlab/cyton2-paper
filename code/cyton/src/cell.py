@@ -119,9 +119,9 @@ class ABM(cell):
 
 		alpha = (1. - self.rgs/100.)/2
 		self.total_cohort_hts['avg'] = np.mean(np.array(store1), axis=0)
-		self.total_cohort_hts['low'], self.total_cohort_hts['upp'] = np.quantile(np.array(store1), [alpha, alpha + self.rgs/100], interpolation='nearest', axis=0)
+		self.total_cohort_hts['low'], self.total_cohort_hts['upp'] = np.quantile(np.array(store1), [alpha, alpha + self.rgs/100], method='nearest', axis=0)
 		self.total_cohort_times['avg'] = np.mean(np.array(store2), axis=0)
-		self.total_cohort_times['low'], self.total_cohort_times['upp'] = np.quantile(np.array(store2), [alpha, alpha + self.rgs/100], interpolation='nearest', axis=0)
+		self.total_cohort_times['low'], self.total_cohort_times['upp'] = np.quantile(np.array(store2), [alpha, alpha + self.rgs/100], method='nearest', axis=0)
 
 	# Calculate mean division number
 	def mdn(self, hts):
@@ -144,9 +144,9 @@ class ABM(cell):
 
 		alpha = (1. - self.rgs/100.)/2
 		self.mdn_hts['avg'] = np.mean(np.array(store1), axis=0)
-		self.mdn_hts['low'], self.mdn_hts['upp'] = np.quantile(np.array(store1), [alpha, alpha + self.rgs/100], interpolation='nearest', axis=0)
+		self.mdn_hts['low'], self.mdn_hts['upp'] = np.quantile(np.array(store1), [alpha, alpha + self.rgs/100], method='nearest', axis=0)
 		self.mdn_times['avg'] = np.mean(np.array(store2), axis=0)
-		self.mdn_times['low'], self.mdn_times['upp'] = np.quantile(np.array(store2), [alpha, alpha + self.rgs/100], interpolation='nearest', axis=0)
+		self.mdn_times['low'], self.mdn_times['upp'] = np.quantile(np.array(store2), [alpha, alpha + self.rgs/100], method='nearest', axis=0)
 
 	def run(self, pos, name, pars, n_sims):
 		self.n_sims = n_sims
@@ -159,7 +159,7 @@ class ABM(cell):
 		for _ in tqdm.trange(self.n_sims, desc=f"[{name}] Simulation", leave=False, position=2*pos+1):
 			# Reset datarame for next iteration
 			for col in self.df.columns:
-				if col != 'time': self.df[col].values[:] = 0.0
+				if col != 'time': self.df[col] = 0.0
 
 			for _ in tqdm.trange(self.n0, desc=f"[{name}] Generate Trees", leave=False, position=2*pos+2):  # n_sim = number of clones!
 				# TIMERS SETTING

@@ -47,11 +47,11 @@ DT = 0.5
 df_data = parse_data(PATH_TO_DATA, DATA)
 
 def run_abm(inputs):
-	key, cond, pars, rgs, hts, dt, max_gen, n0, result = inputs
+	key, cond, pars, rgs, hts, dt, max_gen, n0, result, pos = inputs
 
-	pos = mp.current_process()._identity[0]-1  # For progress bar
+	# pos = mp.current_process()._identity[0]-1  # For progress bar
 	abm = ABM(rgs=rgs, t0=0, tf=max(hts), dt=dt, max_gen=max_gen, n0=n0)
-	abm.run(pos=pos, name=f"{key} {cond}", pars=pars, n_sims=1000)
+	abm.run(pos=pos, name=f"{key} {cond}", pars=pars, n_sims=100)
 
 	# Calculate key statistics
 	abm.total_cohort(hts=hts)
@@ -69,7 +69,7 @@ def run_abm(inputs):
 if __name__ == "__main__":
 	start = time.time()
 
-	inputs = []
+	pos, inputs = 0, []
 	manager = mp.Manager()
 	store_abm = manager.dict({'{}'.format(key): {} for key in KEYS}) 
 	store_data = {
@@ -160,9 +160,11 @@ if __name__ == "__main__":
 			store_data[key][f'{cond}']['mdn_sem'] = mdn_sem
 
 			if cond == 'aCD27 + aCD28':
-				inputs.append((key, cond, pars, RGS, hts, DT, mgen, int(df['cells']['avg'][icnd][0]), store_abm))
+				inputs.append((key, cond, pars, RGS, hts, DT, mgen, int(df['cells']['avg'][icnd][0]), store_abm, pos))
+				pos += 1
 			else:
-				inputs.append((key, cond, pars, RGS, hts, DT, mgen, int(pars['N0']), store_abm))
+				inputs.append((key, cond, pars, RGS, hts, DT, mgen, int(pars['N0']), store_abm, pos))
+				pos += 1
 
 	# Run the simulation in parallel
 	tqdm.tqdm.set_lock(mp.RLock())  # for managing output contention
