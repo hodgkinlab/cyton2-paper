@@ -22,7 +22,7 @@ rng = np.random.RandomState(seed=10230721)
 
 ## Check library versions
 try:
-	assert(pm.__version__=='6.3.2')
+	assert(pm.__version__=='6.4.0')
 	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
 	print("[VersionError] Please check if the following versions of PyMC and seaborn libraries are installed:")

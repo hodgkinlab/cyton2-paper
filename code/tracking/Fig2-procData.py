@@ -25,8 +25,8 @@ from _func import parse_data, filter_data, rank_mean_fam, save_dataframes, save_
 
 ## Check library versions
 try:
-	assert(pm.__version__=='6.3.2')
-	assert(pyt.__version__=='3.3.4')
+	assert(pm.__version__=='6.4.0')
+	assert(pyt.__version__=='3.3.7')
 	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
 	print("[VersionError] Please check if the following versions of PyMC, PyTensor and Seaborn libraries are installed:")
