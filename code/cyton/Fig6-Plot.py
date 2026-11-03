@@ -247,7 +247,7 @@ for key in KEYS:
 				line.set_linewidth(2.0)
 			fig3.tight_layout(rect=(0.02, 0.03, 1, 1))
 			fig3.subplots_adjust(wspace=0.06, hspace=0.22)
-			fig3.savefig(f"./out/_normal/joint/Fig6/FigABC/{key}_{cond}_cgens.pdf", dpi=300)
+			fig3.savefig(f"./out/_normal/joint/Fig6/Fig6ABC/{key}_{cond}_cgens.pdf", dpi=300)
 
 	### PREDICTION LINE
 	icnd = 5
@@ -371,5 +371,5 @@ for key in KEYS:
 	fig2.tight_layout(rect=(0, 0, 1, 1))
 	fig2.subplots_adjust(wspace=0, hspace=0.2)
 
-	fig1.savefig(f"./out/_normal/joint/Fig6/FigABC/{key}_cells.pdf", dpi=300)
-	fig2.savefig(f"./out/_normal/joint/Fig6/FigABC/{key}_params.pdf", dpi=300)
+	fig1.savefig(f"./out/_normal/joint/Fig6/Fig6ABC/{key}_cells.pdf", dpi=300)
+	fig2.savefig(f"./out/_normal/joint/Fig6/Fig6ABC/{key}_params.pdf", dpi=300)

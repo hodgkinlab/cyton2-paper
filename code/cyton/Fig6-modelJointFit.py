@@ -1,5 +1,5 @@
 """
-Last edit: 16-May-2021
+Last edit: 3-November-2026
 
 Application of the Cyton2 model: T cell signal integration
 Data received from Dr. Julia M. Marchingo. (Fig.3 DOI:10.1126/science.1260044)
@@ -24,10 +24,10 @@ rng = np.random.RandomState(seed=54755083)
 
 ## Check library version
 try:
-	assert(sns.__version__=='0.10.1')
+	assert(sns.__version__=='0.13.2')
 except AssertionError as ae:
 	print("[VersionError] Please check if the following version of seaborn library is installed:")
-	print("seaborn==0.10.1")
+	print("seaborn==0.13.2")
 	sys.exit()
 
 rc = {
@@ -76,14 +76,14 @@ def residual(pars, x, data=None, model=None):
 		resid = np.append(resid, np.array(data[i]) - pred)
 	return resid.flatten()
 
-def bootstrap(key, df, targets, hts, nreps, params, paramExcl, lognorm):
+def bootstrap(pos, key, df, targets, hts, nreps, params, paramExcl, lognorm):
 	# define set collectors
 	boots = {'algo': []}
 	for par in params:
 		boots[par] = []
 	for icnd, _ in enumerate(targets):
 		boots[f'N0_{icnd}'] = []
-	
+
 	pred_aCD27_aCD28 = {
 		'mUns': [], 'sUns': [],
 		'mDiv0': [], 'sDiv0': [],
@@ -93,7 +93,7 @@ def bootstrap(key, df, targets, hts, nreps, params, paramExcl, lognorm):
 	}
 
 	# for b in range(ITER_BOOTS):
-	pos = mp.current_process()._identity[0]-1  # For progress bar
+	# pos = mp.current_process()._identity[0]-1  # For progress bar
 	tqdm_trange1 = tqdm.trange(ITER_BOOTS, leave=False, position=2*pos+1)
 	for b in tqdm_trange1:
 		tqdm_trange1.set_description(f"[BOOTSTRAP]")
@@ -119,8 +119,8 @@ def bootstrap(key, df, targets, hts, nreps, params, paramExcl, lognorm):
 			x_boot.append(tmp_xboot)
 			y_boot.append(tmp_yboot)
 		# convert from python lists to numpy arrays
-		x_boot = np.array(x_boot)  # generation numbers
-		y_boot = np.array(y_boot)  # number of cells per generation
+		# x_boot = np.array(x_boot)  # generation numbers
+		# y_boot = np.array(y_boot)  # number of cells per generation
 
 		models = []
 		for icnd, _ in enumerate(targets):
@@ -213,7 +213,7 @@ def bootstrap(key, df, targets, hts, nreps, params, paramExcl, lognorm):
 
 
 def joint_fit(inputs):
-	key, df, lognorm = inputs
+	key, df, lognorm, pos = inputs
 
 	reader = df['reader']
 	conditions = reader.condition_names
@@ -241,12 +241,12 @@ def joint_fit(inputs):
 		nreps.append(tmp_nreps)
 		x_gens.append(tmp_xgens)
 		y_cells.append(tmp_ycells)
-	x_gens = np.array(x_gens)
-	y_cells = np.array(y_cells)
+	# x_gens = np.array(x_gens)
+	# y_cells = np.array(y_cells)
 
 	### ANALYSIS: ESTIMATE DIVISION PARAMETERS BY FITTING CYTON MODEL
 	pars = {  # Initial values
-			'mUns': 1000, 'sUns': 1E-3,  # Unstimulated death time (NOT USED HERE)
+			'mUns': 100_000, 'sUns': 1E-10,  # Unstimulated death time (NOT USED HERE)
 			'mDiv0': 30, 'sDiv0': 0.2,   # Time to first division
 			'mDD': 60, 'sDD': 0.3,    	 # Time to division destiny
 			'mDie': 80, 'sDie': 0.4,	 # Time to death
@@ -254,14 +254,14 @@ def joint_fit(inputs):
 		}
 	bounds = {
 		'lb': {  # Lower bounds
-			'mUns': 1E-4, 'sUns': 1E-3,
-			'mDiv0': 1E-2, 'sDiv0': 1E-2,
-			'mDD': 1E-2, 'sDD': 1E-2,
-			'mDie': 1E-2, 'sDie': 1E-2,
+			'mUns': 1E-3, 'sUns': 1E-10,
+			'mDiv0': 1E-3, 'sDiv0': 1E-3,
+			'mDD': 1E-3, 'sDD': 1E-3,
+			'mDie': 1E-3, 'sDie': 1E-3,
 			'm': 5, 'p': 0
 		},
 		'ub': {  # Upper bounds
-			'mUns': 1000, 'sUns': 2,
+			'mUns': 100_000, 'sUns': 2,
 			'mDiv0': 500, 'sDiv0': 2,
 			'mDD': 500, 'sDD': 2,
 			'mDie': 500, 'sDie': 2,
@@ -306,7 +306,7 @@ def joint_fit(inputs):
 
 	err_count = 0
 	candidates = {'algo': [], 'result': [], 'residual': []}  # store fitted parameter and its residual
-	pos = mp.current_process()._identity[0]-1  # For progress bar
+	# pos = mp.current_process()._identity[0]-1  # For progress bar
 	tqdm_trange = tqdm.trange(ITER_SEARCH, leave=False, position=2*pos+1)
 	for s in tqdm_trange:
 		# Random initial values
@@ -340,7 +340,7 @@ def joint_fit(inputs):
 	best_fit = fit_results.iloc[0]['result'].params.valuesdict()  # Extract best-fit parameters
 
 	### RUN BOOTSTRAP
-	boots, preds = bootstrap(key, df, target_conditions, hts, nreps, params, paramExcl, lognorm)
+	boots, preds = bootstrap(pos, key, df, target_conditions, hts, nreps, params, paramExcl, lognorm)
 
 	## Calculate prediction for aCD27 + aCD28
 	shared_m = best_fit['m']
@@ -388,22 +388,24 @@ def joint_fit(inputs):
 			"best-fit": [aCD27_aCD28['mUns'], aCD27_aCD28['sUns'], aCD27_aCD28['mDiv0'], aCD27_aCD28['sDiv0'], aCD27_aCD28['mDD'], aCD27_aCD28['sDD'], aCD27_aCD28['mDie'], aCD27_aCD28['sDie'], aCD27_aCD28['m'], aCD27_aCD28['p']],
 			"low95": [aCD27_aCD28['mUns']-err_mUns[0], aCD27_aCD28['sUns']-err_sUns[0], aCD27_aCD28['mDiv0']-err_mDiv0[0], aCD27_aCD28['sDiv0']-err_sDiv0[0], aCD27_aCD28['mDD']-err_mDD[0], aCD27_aCD28['sDD']-err_sDD[0], aCD27_aCD28['mDie']-err_mDie[0], aCD27_aCD28['sDie']-err_sDie[0], aCD27_aCD28['m']-err_m[0], aCD27_aCD28['p']-err_p[0]],
 			"high95": [err_mUns[1]-aCD27_aCD28['mUns'], err_sUns[1]-aCD27_aCD28['sUns'], err_mDiv0[1]-aCD27_aCD28['mDiv0'], err_sDiv0[1]-aCD27_aCD28['sDiv0'], err_mDD[1]-aCD27_aCD28['mDD'], err_sDD[1]-aCD27_aCD28['sDD'], err_mDie[1]-aCD27_aCD28['mDie'], err_sDie[1]-aCD27_aCD28['sDie'], err_m[1]-aCD27_aCD28['m'], err_p[1]-aCD27_aCD28['p']],
-			"vary": [v for p, v in vary.items()]}, 
+			"vary": [v for p, v in vary.items()]},
 		index=["mUns", "sUns", "mDiv0", "sDiv0", "mDD", "sDD", "mDie", "sDie", "m", "p"]
 	)
 	if lognorm:
 		excel_path = f"./out/_lognormal/joint/{key}_result.xlsx"
 	else:
 		excel_path = f"./out/_normal/joint/{key}_result.xlsx"
-	if os.path.isfile(excel_path): 
-		writer = pd.ExcelWriter(excel_path, engine='openpyxl', mode='a')
-	else: 
-		writer = pd.ExcelWriter(excel_path, engine='openpyxl', mode='w')
-	save_pred.to_excel(writer, sheet_name="pars_pred_aCD27_aCD28")
-	pred_boots = preds[['mUns', 'sUns', 'mDiv0', 'sDiv0', 'mDD', 'sDD', 'mDie', 'sDie', 'm', 'p']]
-	pred_boots.to_excel(writer, sheet_name="boot_pred_aCD27_aCD28")
-	writer.save()
-	writer.close()
+
+	if os.path.isfile(excel_path):
+		with pd.ExcelWriter(excel_path, engine='openpyxl', mode='a') as writer:
+			save_pred.to_excel(writer, sheet_name="pars_pred_aCD27_aCD28")
+			pred_boots = preds[['mUns', 'sUns', 'mDiv0', 'sDiv0', 'mDD', 'sDD', 'mDie', 'sDie', 'm', 'p']]
+			pred_boots.to_excel(writer, sheet_name="boot_pred_aCD27_aCD28")
+	else:
+		with pd.ExcelWriter(excel_path, engine='openpyxl', mode='w') as writer:
+			save_pred.to_excel(writer, sheet_name="pars_pred_aCD27_aCD28")
+			pred_boots = preds[['mUns', 'sUns', 'mDiv0', 'sDiv0', 'mDD', 'sDD', 'mDie', 'sDie', 'm', 'p']]
+			pred_boots.to_excel(writer, sheet_name="boot_pred_aCD27_aCD28")
 
 	for icnd, cond in enumerate(target_conditions):
 		mUns, sUns = best_fit[f'mUns_{icnd}'], best_fit[f'sUns_{icnd}']
@@ -510,18 +512,19 @@ def joint_fit(inputs):
 				"best-fit": [mUns, sUns, mDiv0, sDiv0, mDD, sDD, mDie, sDie, m, p, N0],
 				"low95": [mUns-err_mUns[0], sUns-err_sUns[0], mDiv0-err_mDiv0[0], sDiv0-err_sDiv0[0], mDD-err_mDD[0], sDD-err_sDD[0], mDie-err_mDie[0], sDie-err_sDie[0], m-err_m[0], p-err_p[0], N0-tmp_err_N0[0]],
 				"high95": [err_mUns[1]-mUns, err_sUns[1]-sUns, err_mDiv0[1]-mDiv0, err_sDiv0[1]-sDiv0, err_mDD[1]-mDD, err_sDD[1]-sDD, err_mDie[1]-mDie, err_sDie[1]-sDie, err_m[1]-m, err_p[1]-p, tmp_err_N0[1]-N0],
-				"vary": np.append([v for p, v in vary.items()], "False")}, 
+				"vary": np.append([v for p, v in vary.items()], "False")},
 			index=["mUns", "sUns", "mDiv0", "sDiv0", "mDD", "sDD", "mDie", "sDie", "m", "p", "N0"])
-		if os.path.isfile(excel_path): 
-			writer = pd.ExcelWriter(excel_path, engine='openpyxl', mode='a')
-		else: 
-			writer = pd.ExcelWriter(excel_path, engine='openpyxl', mode='w')
-		save_best_fit.to_excel(writer, sheet_name=f"pars_{cond}")
 
 		sboots = boots[[f'mUns_{icnd}', f'sUns_{icnd}', f'mDiv0_{icnd}', f'sDiv0_{icnd}', f'mDD_{icnd}', f'sDD_{icnd}', f'mDie_{icnd}', f'sDie_{icnd}', 'm', f'p_{icnd}', f'N0_{icnd}', 'algo']]
-		sboots.to_excel(writer, sheet_name=f"boot_{cond}")
-		writer.save()
-		writer.close()
+		if os.path.isfile(excel_path):
+			with pd.ExcelWriter(excel_path, engine='openpyxl', mode='a') as writer:
+				save_best_fit.to_excel(writer, sheet_name=f"pars_{cond}")
+				sboots.to_excel(writer, sheet_name=f"boot_{cond}")
+		else:
+			with pd.ExcelWriter(excel_path, engine='openpyxl', mode='w') as writer:
+				save_best_fit.to_excel(writer, sheet_name=f"pars_{cond}")
+				sboots.to_excel(writer, sheet_name=f"boot_{cond}")
+
 		# print(f"\n-----> [{key}] FIT REPORT")
 		# print(lmf.fit_report(fit_results.iloc[0]['result']))
 		# print(f"-----> [{key}][{cond}] SUMMARY")
@@ -549,7 +552,7 @@ def joint_fit(inputs):
 		### FIG 1: SUMMARY PLOT
 		fig1, ax1 = plt.subplots(nrows=2, ncols=2, sharex=True)
 		fig1.suptitle(f"[{key}][{cond}] Cyton parameters, Total cohort and cell numbers")
-		
+
 		## PROBABILITY DISTRIBUTION FUNCTION
 		ax1[0,0].set_title(f"$t_{{div}}={m:.2f}h \pm_{{{m-err_m[0]:.2f}}}^{{{err_m[1]-m:.2f}}}$")
 		ax1[0,0].set_ylabel("Density")
@@ -605,7 +608,7 @@ def joint_fit(inputs):
 		ax1[0,1].yaxis.major.formatter._useMathText = True
 		ax1[0,1].legend(fontsize=9, frameon=True)
 
-		## TOTAL CELL NUMBERS 
+		## TOTAL CELL NUMBERS
 		ax1[1,1].set_title(f"Total cell number: $N_0 = {np.round(N0)}$")
 		ax1[1,1].set_ylabel("Cell number")
 		ax1[1,1].set_xlabel("Time (hour)")
@@ -676,10 +679,10 @@ def joint_fit(inputs):
 		fig2.subplots_adjust(wspace=0.05, hspace=0.15)
 
 
-		### FIG 3: DISTRIBUTION OF BOOTSTRAP SAMPLES 
+		### FIG 3: DISTRIBUTION OF BOOTSTRAP SAMPLES
 		alpha = (1. - RGS/100.)/2
 		quantiles = boots[[f'mUns_{icnd}', f'sUns_{icnd}', f'mDiv0_{icnd}', f'sDiv0_{icnd}', f'mDD_{icnd}', f'sDD_{icnd}', f'mDie_{icnd}', f'sDie_{icnd}', 'm', f'p_{icnd}']].quantile([alpha, alpha + RGS/100.], numeric_only=True, interpolation='nearest')
-		
+
 		titles = ["$T_{uns}$", "$T_{uns}$", "$T_{div}^0$", "$T_{div}^0$", "$T_{dd}$", "$T_{dd}$", "$T_{die}$", "$T_{die}$", "$t_{div}$", "$p$"]
 		if lognorm:
 			xlabs = ["median ($m$)", "shape ($s$)", "median ($m$)", "shape ($s$)", "median ($m$)", "shape ($s$)", "median ($m$)", "shape ($s$)", "Subsequent Division Time (hour)", "Prob."]
@@ -734,7 +737,7 @@ def joint_fit(inputs):
 			ylab_Tdiv0 = "shape, $s$ ($T_{div}^0$)"; xlab_Tdiv0 = "median, $m$ ($T_{div}^0$)"
 			ylab_Tdd = "shape, $s$ ($T_{dd}$)"; xlab_Tdd = "median, $m$ ($T_{dd}$)"
 			ylab_Tdie = "shape, $s$ ($T_{die}$)"; xlab_Tdie = "median, $m$ ($T_{die}$)"
-		else: 
+		else:
 			notat1, notat2 = "\mu", "\sigma"
 			ylab_Tuns = "std, $\sigma$ ($T_{uns}$)"; xlab_Tuns = "mean, $\mu$ ($T_{uns}$)"
 			ylab_Tdiv0 = "std, $\sigma$ ($T_{div}^0$)"; xlab_Tdiv0 = "mean, $\mu$ ($T_{div}^0$)"
@@ -814,13 +817,14 @@ if __name__ == "__main__":
 	PATH_TO_DATA = './data'
 	DATA = ["EX127.xlsx", "EX130b.xlsx"]
 	KEYS = [os.path.splitext(os.path.basename(data_key))[0] for data_key in DATA]
-	
+
 	df = parse_data(PATH_TO_DATA, DATA)
 
-	inputs = []
+	pos, inputs = 0, []
 	for key in KEYS:
 		reader = df[key]['reader']
-		inputs.append((key, df[key], LOGNORM))
+		inputs.append((key, df[key], LOGNORM, pos))
+		pos += 1
 
 	tqdm.tqdm.set_lock(mp.RLock())  # for managing output contention
 	p = mp.Pool(initializer=tqdm.tqdm.set_lock, initargs=(tqdm.tqdm.get_lock(),))
