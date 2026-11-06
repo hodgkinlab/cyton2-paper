@@ -1,5 +1,5 @@
 """
-Last edit: 26-October-2026
+Last edit: 6-November-2026
 
 Cyton2 Agent-based simulation
 The simulation rules:
@@ -17,6 +17,7 @@ import pandas as pd
 import seaborn as sns
 import matplotlib as mpl; mpl.use('pdf')
 import matplotlib.pyplot as plt
+import scipy as sp
 import scipy.stats as sps
 import multiprocessing as mp
 mpmath.mp.dps = 100_000_000
@@ -234,10 +235,10 @@ def run_simulation(inputs):
 
 		## Exact solution Jeffreys (numerical integration) Theory of Probability (1961), pp. 291 Eq.(9):
 		## Or nicely presented in Wagenmakers et al. 2016 Appendix
-		# f_int = lambda rho: ((1. - rho ** 2.) ** ((n - 1.) / 2.)) / ((1. - rho * sample_r[0, 1]) ** (n - 3./2.)) # for large n, scipy quad becomes unstable
-		# bf10 = 0.5 * sp.integrate.quad(f_int, -1, 1)[0]
-		f_int = lambda rho: mpmath.power(1. - rho**2., (n - 1.) / 2.) / mpmath.power(1. - rho * sample_r[0, 1], n - 3./2.) # higher precision
-		bf10 = float(0.5 * mpmath.quad(f_int, [-1., 1.], error=False))
+		f_int = lambda rho: ((1. - rho ** 2.) ** ((n - 1.) / 2.)) / ((1. - rho * sample_r[0, 1]) ** (n - 3./2.)) # for large n, scipy quad becomes unstable
+		bf10 = 0.5 * sp.integrate.quad(f_int, -1, 1)[0]
+		# f_int = lambda rho: mpmath.power(1. - rho**2., (n - 1.) / 2.) / mpmath.power(1. - rho * sample_r[0, 1], n - 3./2.) # higher precision
+		# bf10 = float(0.5 * mpmath.quad(f_int, [-1., 1.], error=False))
 
 		## Evidence categories (Jeffreys/Lee & Wagenmakers): upper bounds are inclusive
 		bf10_colors = ["#000000", "#400000", "#800000", "#BF0000", "#FF0000"]  # favours rho != 0

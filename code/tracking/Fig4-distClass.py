@@ -268,6 +268,7 @@ if __name__ == "__main__":
 
 						## PyMC 6 switches to nutpie if installed, which ignores init/target_accept settings below
 						nuts_sampler='nutpie',
+						nuts={"target_accept": 0.95},
 						return_inferencedata=True,
 						progressbar="split+stats",
 						random_seed=17198734,
@@ -317,6 +318,7 @@ if __name__ == "__main__":
 						chains=nchain,
 						cores=ncore,
 						nuts_sampler='nutpie',
+						nuts={"target_accept": 0.95},
 						return_inferencedata=True,
 						progressbar="split+stats",
 						random_seed=33541166,
@@ -359,6 +361,7 @@ if __name__ == "__main__":
 						chains=nchain,
 						cores=ncore,
 						nuts_sampler='nutpie',
+						nuts={"target_accept": 0.95},
 						return_inferencedata=True,
 						progressbar="split+stats",
 						random_seed=67754922,
@@ -402,6 +405,7 @@ if __name__ == "__main__":
 						chains=nchain,
 						cores=ncore,
 						nuts_sampler='nutpie',
+						nuts={"target_accept": 0.95},
 						return_inferencedata=True,
 						progressbar="split+stats",
 						random_seed=26914075,
@@ -449,6 +453,7 @@ if __name__ == "__main__":
 						chains=nchain,
 						cores=ncore,
 						nuts_sampler='nutpie',
+						nuts={"target_accept": 0.95},
 						return_inferencedata=True,
 						progressbar="split+stats",
 						random_seed=89475927,
@@ -494,6 +499,7 @@ if __name__ == "__main__":
 						chains=nchain,
 						cores=ncore,
 						nuts_sampler='nutpie',
+						nuts={"target_accept": 0.95},
 						return_inferencedata=True,
 						progressbar="split+stats",
 						random_seed=55150623

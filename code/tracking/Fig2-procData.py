@@ -1,5 +1,5 @@
 """
-Last edit: 26-October-2026
+Last edit: 6-November-2026
 
 Process filming data for B (B-exp1, B-exp2) and CD8+ T cells (IL-2, T-exp1, T-exp2)
 [Output] Fig2 in the main article; FigS1, FigS2, FigS3 in the Supplementary Material
@@ -16,6 +16,8 @@ import seaborn as sns
 import matplotlib as mpl; mpl.use('pdf')
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+import mpmath
+mpmath.mp.dps = 100_000_000
 import scipy as sp
 import scipy.stats as sps
 import pymc as pm
@@ -726,6 +728,7 @@ def corr(df_exp, exps):
 
 					## PyMC 6 switches to nutpie if installed, which ignores init/target_accept settings below
 					nuts_sampler='nutpie',
+					nuts={"target_accept": 0.95},
 					progressbar="split+stats",
 					random_seed=57323343,
 
@@ -793,6 +796,8 @@ def corr(df_exp, exps):
 			## Or nicely presented in Wagenmakers et al. 2016 Appendix
 			f_int = lambda rho: ((1. - rho ** 2.) ** ((n - 1.) / 2.)) / ((1. - rho * sample_r[0, 1]) ** (n - 3./2.))
 			BayesFactor_exact = 0.5 * sp.integrate.quad(f_int, -1, 1)[0]
+			# f_int = lambda rho: mpmath.power(1. - rho**2., (n - 1.) / 2.) / mpmath.power(1. - rho * sample_r[0, 1], n - 3./2.) # higher precision
+			# bf10 = float(0.5 * mpmath.quad(f_int, [-1., 1.], error=False))
 			print("\n>> BF10 (BF01):")
 			print(f"    Estimate from posterior: {1/BayesFactor01:.5f} ({BayesFactor01:.5f})")
 			print(f"    Approximate Jeffreys   : {BayesFactor_approx:.5f} ({1/BayesFactor_approx:.5f})")
@@ -831,8 +836,7 @@ def corr(df_exp, exps):
 		conds = np.unique(list(df_exp[exp].keys()))  # find unique conditions
 		for cond in conds:
 			print(f'======================== BEGIN {cond_labs[exp][cond]} ========================')
-			titles = iter([r'Time to first div ($T_{div}^0$)', r'Avg. sub div time ($T_{div}^{k\geq1}$)',
-							r'Time to last div ($T_{ld}$)', r'Time to death ($T_{die}$)'])
+			titles = iter([r'Time to first div ($T_{div}^0$)', r'Avg. sub div time ($T_{div}^{k\geq1}$)', r'Time to last div ($T_{ld}$)', r'Time to death ($T_{die}$)'])
 			colors = iter(['blue', 'orange', 'green', 'red'])
 
 			df = df_exp[exp][cond].copy()
@@ -870,13 +874,14 @@ def corr(df_exp, exps):
 				"$T_{die}$": TIME_TO_DEATH
 			})
 			plt.rcParams.update({'axes.titlesize': 22, 'axes.labelsize': 22})
-			g = sns.pairplot(df_pair, height=1.5, corner=True, diag_kind='None',
-							 plot_kws={'s': 22, 'fc': "grey", 'ec': 'k', 'linewidth': 1})
+			g = sns.pairplot(df_pair, height=1.5, corner=True, diag_kind='None', plot_kws={'s': 22, 'fc': "grey", 'ec': 'k', 'linewidth': 1})
 			g.map_diag(dist)
 			g.map_lower(scatter)
 			g.fig.set_size_inches(12, 9)
-			plt.rcParams.update({'axes.titlesize': rc['axes.titlesize'],
-								'ytick.labelsize': rc['ytick.labelsize']})
+			plt.rcParams.update({
+				'axes.titlesize': rc['axes.titlesize'],
+				'ytick.labelsize': rc['ytick.labelsize']
+			})
 
 			## Add Bayes Factor interpretation scale
 			bf_bounds = [1, 3, 10, 30, 100]
