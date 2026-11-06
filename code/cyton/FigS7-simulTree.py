@@ -1,5 +1,5 @@
 """
-Last edit: 16-May-2021
+Last edit: 6-November-2026
 
 ABM simulation code to recreate Marchingo et al. 2014 Fig.3 results. In particular, the linear sum of MDN.
 Two ways to compute the predicted MDN for aCD27 + aCD28:
@@ -71,16 +71,16 @@ if __name__ == "__main__":
 
 	pos, inputs = 0, []
 	manager = mp.Manager()
-	store_abm = manager.dict({'{}'.format(key): {} for key in KEYS}) 
+	store_abm = manager.dict({'{}'.format(key): {} for key in KEYS})
 	store_data = {
-		f'{key}': { 
-			f'{cond}': 
-				{	
+		f'{key}': {
+			f'{cond}':
+				{
 					'hts': None, 'mgen': None, 'nreps': None,
-					'mdn': None, 'mdn_sem': None, 
+					'mdn': None, 'mdn_sem': None,
 					'total_cohort_norm': None, 'total_cohort_norm_sem': None
-				} 
-				for cond in df_data[key]['reader'].condition_names 
+				}
+				for cond in df_data[key]['reader'].condition_names
 			} for key in KEYS }
 
 	# Prepare the data and simulation inputs
@@ -149,7 +149,7 @@ if __name__ == "__main__":
 					tmp.append(tmp_mdn)
 				mdn_avg.append(np.mean(tmp))
 				mdn_sem.append(sps.sem(tmp))
-			
+
 			## Store abm
 			store_data[key][f'{cond}']['hts'] = hts
 			store_data[key][f'{cond}']['mgen'] = mgen
@@ -205,11 +205,11 @@ if __name__ == "__main__":
 			conf_bands['low']['total'], conf_bands['upp']['total'] = [], []
 			for key_conf, quant in quants.items():
 				avg = np.mean(quants[key_conf], axis=0)
-				low, upp = np.quantile(quants[key_conf], [alpha, alpha + RGS/100], interpolation='nearest', axis=0)
+				low, upp = np.quantile(quants[key_conf], [alpha, alpha + RGS/100], method='nearest', axis=0)
 				conf_bands['avg'][key_conf] = avg
 				conf_bands['low'][key_conf] = low
 				conf_bands['upp'][key_conf] = upp
-			
+
 			### PLOT CELL NUMBERS PER GENERATION vs TIME (+DATA)
 			cp = sns.hls_palette(mgen+1, l=0.4, s=0.5)
 			fig, ax = plt.subplots(nrows=3, sharex=True)
@@ -281,9 +281,9 @@ if __name__ == "__main__":
 
 		cbasis = sns.color_palette("deep", len(reader.condition_names))
 		cp = {
-			'N4': cbasis[0], 
-			'aCD27': cbasis[1], 
-			'aCD28': cbasis[2], 
+			'N4': cbasis[0],
+			'aCD27': cbasis[1],
+			'aCD28': cbasis[2],
 			'aCD27 + aCD28': cbasis[5]
 		}
 		fig2, ax2 = plt.subplots(nrows=3, sharex=True)
@@ -292,7 +292,7 @@ if __name__ == "__main__":
 			elif cond == 'aCD27': i = 0
 			elif cond == 'aCD28': i = 1
 			elif cond == 'aCD27 + aCD28': i = 2
-			
+
 			if cond == 'aCD27' or cond == 'aCD28' or cond == 'aCD27 + aCD28':
 				y = 10
 				# max_N4_mdn = max(store_data[key]['N4']['mdn'])  # Max MDN from data
@@ -304,13 +304,13 @@ if __name__ == "__main__":
 				ax2[i].arrow(x=max_N4_mdn, y=y, dx=-max_N4_mdn, dy=0, color=cp['N4'], head_width=5, head_length=0.05, lw=0.5, ls="-", length_includes_head=True)
 				if cond == 'aCD27':
 					ax2[i].text(x=max_N4_mdn/3, y=y+2.1, s=f"+{max_N4_mdn:.2f}$\pm_{{{max_N4_mdn - lowN4_mdn:.2f}}}^{{{uppN4_mdn - max_N4_mdn:.2f}}}$", color=cp['N4'], ha='left')
-					ax2[i].errorbar(store_data[key]['N4']['mdn'], store_data[key]['N4']['total_cohort_norm'], 
-									xerr=store_data[key]['N4']['mdn_sem'], yerr=store_data[key]['N4']['total_cohort_norm_sem'], 
+					ax2[i].errorbar(store_data[key]['N4']['mdn'], store_data[key]['N4']['total_cohort_norm'],
+									xerr=store_data[key]['N4']['mdn_sem'], yerr=store_data[key]['N4']['total_cohort_norm_sem'],
 									fmt='o', c='k', mfc=cp['N4'], label='N4')
-					ax2[i].plot(store_abm[key]['N4'].mdn_times['avg'], 
+					ax2[i].plot(store_abm[key]['N4'].mdn_times['avg'],
 								np.array(store_abm[key]['N4'].total_cohort_times['avg'])/store_abm[key]['N4'].n0*100, c=cp['N4'])
 					ax2[i].fill(np.append(store_abm[key]['N4'].mdn_times['low'], store_abm[key]['N4'].mdn_times['upp'][::-1]),
-								np.append(np.array(store_abm[key]['N4'].total_cohort_times['low'])/store_abm[key]['N4'].n0*100, 
+								np.append(np.array(store_abm[key]['N4'].total_cohort_times['low'])/store_abm[key]['N4'].n0*100,
 								np.array(store_abm[key]['N4'].total_cohort_times['upp'])[::-1]/store_abm[key]['N4'].n0*100), color=cp['N4'], alpha=0.3)
 
 				mdn = store_data[key][cond]['mdn']
@@ -318,24 +318,24 @@ if __name__ == "__main__":
 				total_cohort_norm = store_data[key][cond]['total_cohort_norm']
 				total_cohort_norm_sem = store_data[key][cond]['total_cohort_norm_sem']
 				if cond == 'aCD27':
-					ax2[i].errorbar(mdn, total_cohort_norm, 
-									xerr=mdn_sem, yerr=total_cohort_norm_sem, 
+					ax2[i].errorbar(mdn, total_cohort_norm,
+									xerr=mdn_sem, yerr=total_cohort_norm_sem,
 									fmt='o', c='k', mfc=cp[cond], label=r"$\alpha$CD27")
 				elif cond == 'aCD28':
-					ax2[i].errorbar(mdn, total_cohort_norm, 
-									xerr=mdn_sem, yerr=total_cohort_norm_sem, 
+					ax2[i].errorbar(mdn, total_cohort_norm,
+									xerr=mdn_sem, yerr=total_cohort_norm_sem,
 									fmt='o', c='k', mfc=cp[cond], label=r"$\alpha$CD28")
 				elif cond == 'aCD27 + aCD28':
-					ax2[i].errorbar(mdn, total_cohort_norm, 
-									xerr=mdn_sem, yerr=total_cohort_norm_sem, 
+					ax2[i].errorbar(mdn, total_cohort_norm,
+									xerr=mdn_sem, yerr=total_cohort_norm_sem,
 									fmt='o', c='k', mfc=cp[cond], label=r"$\alpha$CD27+$\alpha$CD28")
 
 				if cond == 'aCD27' or cond == 'aCD28':
 					ax2[i].plot(abm.mdn_times['avg'], np.array(abm.total_cohort_times['avg'])/abm.n0*100, c=cp[cond])
 					ax2[i].fill(np.append(abm.mdn_times['low'], abm.mdn_times['upp'][::-1]),
-								np.append(np.array(abm.total_cohort_times['low'])/abm.n0*100, 
+								np.append(np.array(abm.total_cohort_times['low'])/abm.n0*100,
 								np.array(abm.total_cohort_times['upp'])[::-1]/abm.n0*100), color=cp[cond], alpha=0.3)
-					
+
 					x = max(abm.mdn_times['avg']); dx = max(abm.mdn_times['avg']) - max_N4_mdn
 					lowx = max(abm.mdn_times['low'])
 					uppx = max(abm.mdn_times['upp'])
@@ -347,12 +347,12 @@ if __name__ == "__main__":
 					simul_avgMDN = max(abm.mdn_times['avg'])
 					simul_lowMDN = max(abm.mdn_times['low'])
 					simul_uppMDN = max(abm.mdn_times['upp'])
-					ax2[i].plot(abm.mdn_times['avg'], np.array(abm.total_cohort_times['avg'])/abm.n0*100, c=cp[cond], 
+					ax2[i].plot(abm.mdn_times['avg'], np.array(abm.total_cohort_times['avg'])/abm.n0*100, c=cp[cond],
 								label=f"By simulation: {simul_avgMDN:.2f}$\pm_{{{simul_avgMDN - simul_lowMDN:.2f}}}^{{{simul_uppMDN - simul_avgMDN:.2f}}}$")
 					ax2[i].fill(np.append(abm.mdn_times['low'], abm.mdn_times['upp'][::-1]),
-								np.append(np.array(abm.total_cohort_times['low'])/abm.n0*100, 
+								np.append(np.array(abm.total_cohort_times['low'])/abm.n0*100,
 								np.array(abm.total_cohort_times['upp'])[::-1]/abm.n0*100), color=cp[cond], alpha=0.3)
-						
+
 					# dx_aCD27 = max(store_data[key][cond]['mdn']) - max_N4_mdn
 					# dx_aCD28 = max(store_data[key][cond]['mdn']) - max_N4_mdn
 					# pred = max(store_data[key][cond]['mdn']) + max(store_data[key][cond]['mdn']) - max_N4_mdn
@@ -363,7 +363,7 @@ if __name__ == "__main__":
 					dx_aCD28 = max(store_abm[key]['aCD28'].mdn_times['avg']) - max_N4_mdn
 					dx_lowaCD28 = max(store_abm[key]['aCD28'].mdn_times['low']) - max(store_abm[key]['N4'].mdn_times['low'])
 					dx_uppaCD28 = max(store_abm[key]['aCD28'].mdn_times['upp']) - max(store_abm[key]['N4'].mdn_times['upp'])
-					
+
 					pred = max_N4_mdn + dx_aCD27 + dx_aCD28
 					lowPred = max(store_abm[key]['N4'].mdn_times['low']) + dx_lowaCD27 + dx_lowaCD28
 					uppPred = max(store_abm[key]['N4'].mdn_times['upp']) + dx_uppaCD27 + dx_uppaCD28
@@ -402,7 +402,7 @@ if __name__ == "__main__":
 		fig2.subplots_adjust(wspace=0, hspace=0)
 		fig2.savefig(f"./out/FigS7-Simulation/{key}_mdn.pdf", dpi=300)
 		# plt.show()
-	
+
 	end = time.time()
 	hours, rem = divmod(end-start, 3600)
 	minutes, seconds = divmod(rem, 60)
