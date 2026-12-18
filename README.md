@@ -1,9 +1,9 @@
 # Information
 Click [this](https://doi.org/10.3389/fbinf.2021.723337) to get the paper, "Cyton2: A Model of Immune Cell Population Dynamics That Includes Familial Instructional Inheritance".
-- Python v3.14.9
-- MacOS M5 Max Tahoe 26.7.1
+- Python v3.15.3
+- MacOS M5 Max Tahoe 26.7.4
 - List of third party libraries is in "code/requirements.txt"
-Run `pip install -r requirements.txt` (or equivalent command for conda) to install required version of the libraries
+Run `pip install -r requirements.txt` (or equivalent command for `conda` or `uv`) to install required version of the libraries
 - All figures used in cyton2 paper are pre-generated in respective output folders e.g. FigX-name. Note that by default the codes will save the outputs in corresponding "out" folder and will replace any existing files.
 
 # Section 1: Filming data
